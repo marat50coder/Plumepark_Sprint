@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Support — Plumepark Sprint</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #ffffff; }
+  body {
+    color: #000000;
+    background: #ffffff;
+    font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    line-height: 1.6;
+    padding: 24px 20px 48px;
+    font-size: 16px;
+    -webkit-text-size-adjust: 100%;
+  }
+  h1 { font-size: 26px; margin: 6px 0 12px; color: #000; }
+  p, li, label { color: #000; }
+  label { display: block; font-weight: 600; margin: 16px 0 6px; }
+  input, textarea {
+    width: 100%; padding: 12px 14px; border: 1px solid #cfcfcf;
+    border-radius: 12px; font-size: 16px; background: #fff; color: #000;
+    font-family: inherit;
+  }
+  textarea { min-height: 130px; resize: vertical; }
+  button {
+    margin-top: 20px; width: 100%; padding: 14px; border: none;
+    border-radius: 14px; background: #f5a623; color: #ffffff;
+    font-size: 17px; font-weight: 700; cursor: pointer;
+  }
+  .ok { margin-top: 18px; color: #1b7f2e; font-weight: 700; display: none; }
+  .muted { color: #444; }
+</style>
+</head>
+<body>
+  <h1>Support for Plumepark Sprint</h1>
+  <p class="muted">Please fill out the form below to ask a question or submit a request. You can also email us directly at <a href="mailto:support@plumeparksprint.com">support@plumeparksprint.com</a>.</p>
+
+  <form id="f" onsubmit="return submitForm(event)">
+    <label for="email">Email</label>
+    <input id="email" type="email" placeholder="you@example.com" required>
+
+    <label for="q">Question</label>
+    <textarea id="q" placeholder="How can we help you?" required></textarea>
+
+    <button type="submit">Send</button>
+  </form>
+  <div class="ok" id="ok">Your request has been sent!</div>
+
+  <script>
+    function submitForm(e){
+      e.preventDefault();
+      document.getElementById('f').style.display='none';
+      document.getElementById('ok').style.display='block';
+      return false;
+    }
+  </script>
+</body>
+</html>

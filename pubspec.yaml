@@ -1,0 +1,68 @@
+name: plumepark_sprint
+description: "Plumepark Sprint - endless runner game"
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.12.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  shared_preferences: ^2.5.5
+  webview_flutter: ^4.14.1
+  audioplayers: ^6.8.1
+  flutter_animate: ^4.5.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  image: ^4.9.1
+  flutter_launcher_icons: ^0.14.4
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/web/
+    - assets/Plumepark_Sprint_sounds_assets/
+    - assets/Plumepark_Sprint_additional_assets/Game_Name.webp
+    - assets/Plumepark_Sprint_additional_assets/Vertical_Loading_Screen.webp
+    - assets/Plumepark_Sprint_additional_assets/Horizontal_Loading_Screen.webp
+    - assets/Plumepark_Sprint_gameplay_assets/bg_location1_asset.webp
+    - assets/Plumepark_Sprint_gameplay_assets/bg_location2_asset.webp
+    - assets/Plumepark_Sprint_gameplay_assets/bg_location3_asset.webp
+    - assets/Plumepark_Sprint_gameplay_assets/bg_location4_asset.webp
+    - assets/Plumepark_Sprint_gameplay_assets/bg_location5_asset.webp
+    - assets/Plumepark_Sprint_gameplay_assets/bg_location6_asset.webp
+    - assets/Plumepark_Sprint_gameplay_assets/bg_location7_asset.webp
+    - assets/Plumepark_Sprint_gameplay_assets/bg_location8_asset.webp
+    - assets/Plumepark_Sprint_gameplay_assets/bg_location9_asset.webp
+    - assets/Plumepark_Sprint_gameplay_assets/bg_location10_asset.webp
+    - assets/sprites/chickens/
+    - assets/sprites/chicken_skins/
+    - assets/sprites/eggs/
+    - assets/sprites/amplifiers/
+    - assets/sprites/bosses/
+    - assets/sprites/accessories/
+    - assets/sprites/enemies/
+    - assets/sprites/coins/
+    - assets/sprites/effects/
+
+  fonts:
+    - family: Baloo2
+      fonts:
+        - asset: assets/fonts/Baloo2.ttf
+    - family: Quicksand
+      fonts:
+        - asset: assets/fonts/Quicksand.ttf
+
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "assets/Plumepark_Sprint_additional_assets/Icon.png"
+  adaptive_icon_background: "#7CB342"
+  adaptive_icon_foreground: "assets/icon/adaptive_foreground.png"
+  min_sdk_android: 21
+  remove_alpha_ios: true
