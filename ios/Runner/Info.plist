@@ -79,5 +79,26 @@
 	</dict>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>FirebaseAppDelegateProxyEnabled</key>
+	<true/>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
+	<key>NSUserTrackingUsageDescription</key>
+	<string>We use this to keep your gameplay rewards and offers relevant to you.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Some in-game offers may ask to use the camera.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Some in-game offers may ask to use the microphone.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Some in-game offers may let you save or upload an image.</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>https</string>
+		<string>http</string>
+		<string>tel</string>
+		<string>mailto</string>
+	</array>
 </dict>
 </plist>

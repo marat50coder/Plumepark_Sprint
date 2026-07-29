@@ -1,7 +1,7 @@
 name: plumepark_sprint
 description: "Plumepark Sprint - endless runner game"
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.0.1+3
 
 environment:
   sdk: ^3.12.2
@@ -15,6 +15,22 @@ dependencies:
   audioplayers: ^6.8.1
   flutter_animate: ^4.5.2
 
+  # ── Gray flow: attribution & push (do not downgrade) ──────────────
+  appsflyer_sdk: ^6.18.0
+  app_tracking_transparency: ^2.0.6+1
+  firebase_core: ^4.12.0
+  firebase_messaging: ^16.4.0
+  firebase_app_check: ^0.4.5
+  # ── Gray flow: networking / storage / webview ─────────────────────
+  # connectivity_plus 7.1+ requires Xcode 26.1 (NWPath.isUltraConstrained).
+  connectivity_plus: '>=7.0.0 <7.1.0'
+  http: ^1.6.0
+  # device_info_plus 12.4+ calls an Xcode 26.1-only NSProcessInfo selector.
+  device_info_plus: 12.3.0
+  flutter_secure_storage: ^10.3.1
+  webview_flutter_wkwebview: ^3.26.0
+  url_launcher: ^6.3.2
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -24,12 +40,13 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  config:
+    # NSE + Firebase push are wired through CocoaPods; keep SPM off.
+    enable-swift-package-manager: false
   assets:
     - assets/web/
     - assets/Plumepark_Sprint_sounds_assets/
-    - assets/Plumepark_Sprint_additional_assets/Game_Name.webp
-    - assets/Plumepark_Sprint_additional_assets/Vertical_Loading_Screen.webp
-    - assets/Plumepark_Sprint_additional_assets/Horizontal_Loading_Screen.webp
+    - assets/Plumepark_Sprint_additional_assets/
     - assets/Plumepark_Sprint_gameplay_assets/bg_location1_asset.webp
     - assets/Plumepark_Sprint_gameplay_assets/bg_location2_asset.webp
     - assets/Plumepark_Sprint_gameplay_assets/bg_location3_asset.webp
