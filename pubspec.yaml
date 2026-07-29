@@ -60,7 +60,7 @@ flutter:
 
 flutter_launcher_icons:
   android: true
-  ios: false
+  ios: true
   image_path: "assets/Plumepark_Sprint_additional_assets/Icon.png"
   adaptive_icon_background: "#7CB342"
   adaptive_icon_foreground: "assets/icon/adaptive_foreground.png"
