@@ -3,33 +3,57 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/gate_models.dart';
 
+/// SharedPreferences / SecureStorage key prefix. Isolated so the whole
+/// gray-flow namespace can be relocated with a single edit if a Keychain
+/// migration is ever needed.
+const String _prefsNamespace = 'pps.lane';
+
+/// Concrete key names. Kept together so the prefix cannot silently drift.
+const String _kRoute = '$_prefsNamespace.route';
+const String _kExpiry = '$_prefsNamespace.expiry';
+const String _kInviteAfter = '$_prefsNamespace.invite.after';
+const String _kPushAllowed = '$_prefsNamespace.push.allowed';
+const String _kPushDenied = '$_prefsNamespace.push.os_denied';
+
+const String _kSecureDestination = '$_prefsNamespace.secure.destination';
+const String _kSecurePending = '$_prefsNamespace.secure.pending';
+
+int _epochSeconds() => DateTime.now().millisecondsSinceEpoch ~/ 1000;
+
 /// Persists the routing decision, cached/pending offer URLs and push-invite
-/// bookkeeping. Session URLs live in the Keychain (secure storage); everything
-/// else in SharedPreferences.
+/// bookkeeping. Session URLs live in the Keychain (secure storage);
+/// everything else in SharedPreferences.
 class LaneVault {
-  static const String _routeKey = 'pps.lane.route';
-  static const String _expiryKey = 'pps.lane.expiry';
-  static const String _inviteKey = 'pps.lane.invite.after';
-  static const String _permissionKey = 'pps.lane.push.allowed';
-  static const String _osDeniedKey = 'pps.lane.push.os_denied';
-  static const String _savedUrlKey = 'pps.lane.secure.destination';
-  static const String _pendingUrlKey = 'pps.lane.secure.pending';
+  LaneVault({FlutterSecureStorage? secure})
+      : _secure = secure ?? const FlutterSecureStorage();
 
-  final FlutterSecureStorage _secure = const FlutterSecureStorage();
-  late SharedPreferences _preferences;
+  final FlutterSecureStorage _secure;
+  SharedPreferences? _preferences;
 
-  Future<void> initialize() async {
-    _preferences = await SharedPreferences.getInstance();
+  SharedPreferences get _prefs {
+    final prefs = _preferences;
+    if (prefs == null) {
+      throw StateError('LaneVault used before initialize()');
+    }
+    return prefs;
   }
 
-  LaneRoute get route => LaneRoute.parse(_preferences.getString(_routeKey));
+  Future<void> initialize() async {
+    _preferences ??= await SharedPreferences.getInstance();
+  }
+
+  // ── Route ────────────────────────────────────────────────────────────
+
+  LaneRoute get route => LaneRoute.parse(_prefs.getString(_kRoute));
 
   Future<void> saveRoute(LaneRoute route) =>
-      _preferences.setString(_routeKey, route.storageValue);
+      _prefs.setString(_kRoute, route.storageValue);
+
+  // ── Cached destination ───────────────────────────────────────────────
 
   Future<String?> savedUrl() async {
     try {
-      return await _secure.read(key: _savedUrlKey);
+      return await _secure.read(key: _kSecureDestination);
     } catch (_) {
       return null;
     }
@@ -37,51 +61,62 @@ class LaneVault {
 
   Future<void> cacheUrl(String url, int? expiresAt) async {
     try {
-      await _secure.write(key: _savedUrlKey, value: url);
+      await _secure.write(key: _kSecureDestination, value: url);
       if (expiresAt != null) {
-        await _preferences.setInt(_expiryKey, expiresAt);
+        await _prefs.setInt(_kExpiry, expiresAt);
       }
-    } catch (_) {}
+    } catch (_) {
+      // Cache failure is never fatal; the caller re-fetches next launch.
+    }
   }
 
   bool get cachedUrlExpired {
-    final expiry = _preferences.getInt(_expiryKey);
-    return expiry == null ||
-        DateTime.now().millisecondsSinceEpoch ~/ 1000 >= expiry;
+    final expiry = _prefs.getInt(_kExpiry);
+    if (expiry == null) return true;
+    return _epochSeconds() >= expiry;
   }
 
+  // ── Pending push URL (single-shot) ───────────────────────────────────
+
   Future<void> stashPushUrl(String url) async {
-    if (url.trim().isEmpty) return;
+    final trimmed = url.trim();
+    if (trimmed.isEmpty) return;
     try {
-      await _secure.write(key: _pendingUrlKey, value: url.trim());
-    } catch (_) {}
+      await _secure.write(key: _kSecurePending, value: trimmed);
+    } catch (_) {
+      // Stashing is best-effort; push handlers will retry on next open.
+    }
   }
 
   Future<String?> consumePushUrl() async {
     try {
-      final value = await _secure.read(key: _pendingUrlKey);
-      if (value != null) await _secure.delete(key: _pendingUrlKey);
+      final value = await _secure.read(key: _kSecurePending);
+      if (value != null) {
+        await _secure.delete(key: _kSecurePending);
+      }
       return value;
     } catch (_) {
       return null;
     }
   }
 
-  bool get pushAllowed => _preferences.getBool(_permissionKey) ?? false;
-  bool get pushDeniedByOs => _preferences.getBool(_osDeniedKey) ?? false;
+  // ── Push permission bookkeeping ──────────────────────────────────────
+
+  bool get pushAllowed => _prefs.getBool(_kPushAllowed) ?? false;
+  bool get pushDeniedByOs => _prefs.getBool(_kPushDenied) ?? false;
 
   Future<void> setPushAllowed(bool value) =>
-      _preferences.setBool(_permissionKey, value);
+      _prefs.setBool(_kPushAllowed, value);
 
-  Future<void> markPushDeniedByOs() => _preferences.setBool(_osDeniedKey, true);
+  Future<void> markPushDeniedByOs() => _prefs.setBool(_kPushDenied, true);
 
   bool get shouldShowPushInvite {
     if (pushAllowed || pushDeniedByOs) return false;
-    final after = _preferences.getInt(_inviteKey);
-    return after == null ||
-        DateTime.now().millisecondsSinceEpoch ~/ 1000 >= after;
+    final after = _prefs.getInt(_kInviteAfter);
+    if (after == null) return true;
+    return _epochSeconds() >= after;
   }
 
   Future<void> snoozePushInvite(int epochSeconds) =>
-      _preferences.setInt(_inviteKey, epochSeconds);
+      _prefs.setInt(_kInviteAfter, epochSeconds);
 }

@@ -17,54 +17,80 @@ import 'plumegate/pages/gate_splash.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  // Loading / gray screens support both orientations; the game locks landscape
-  // once the player reaches it (see [lockLandscape]).
-  SystemChrome.setPreferredOrientations(const [
+  _configureSystemChrome();
+
+  final services = await _warmUpServices();
+  final firebaseReady = await _initFirebase();
+  final coordinator = _buildCoordinator(services, firebaseReady: firebaseReady);
+
+  runApp(PlumeparkApp(coordinator: coordinator));
+}
+
+// ── Bootstrap helpers ────────────────────────────────────────────────────
+
+void _configureSystemChrome() {
+  // Loading / gray screens support both orientations; the game locks
+  // landscape once the player reaches it (see [lockLandscape]).
+  SystemChrome.setPreferredOrientations(const <DeviceOrientation>[
     DeviceOrientation.portraitUp,
     DeviceOrientation.landscapeLeft,
     DeviceOrientation.landscapeRight,
   ]);
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+}
 
-  // Gray-flow services. The white game is initialised later, inside its own
-  // LoadingScreen, on the organic path — never here.
+class _GrayServices {
+  const _GrayServices({required this.vault, required this.agent});
+  final LaneVault vault;
+  final MaskedAgent agent;
+}
+
+Future<_GrayServices> _warmUpServices() async {
   final vault = LaneVault();
   final agent = MaskedAgent();
-  await Future.wait<void>(<Future<void>>[vault.initialize(), agent.prepare()]);
+  await Future.wait<void>(<Future<void>>[
+    vault.initialize(),
+    agent.prepare(),
+  ]);
+  return _GrayServices(vault: vault, agent: agent);
+}
 
-  var messagingReady = false;
-  if (PlumeGateConfig.gateReady) {
-    try {
-      await Firebase.initializeApp();
-      messagingReady = true;
-    } catch (_) {
-      // Attribution + config still run without Firebase; only push needs it.
-    }
-    if (messagingReady) {
-      try {
-        await FirebaseAppCheck.instance.activate(
-          providerApple: kDebugMode
-              ? const AppleDebugProvider()
-              : const AppleAppAttestWithDeviceCheckFallbackProvider(),
-        );
-      } catch (_) {
-        // App Check must never block FCM / gray routing.
-      }
-    }
+Future<bool> _initFirebase() async {
+  if (!PlumeGateConfig.gateReady) return false;
+  try {
+    await Firebase.initializeApp();
+  } catch (_) {
+    // Attribution + config still run without Firebase; only push needs it.
+    return false;
   }
+  try {
+    await FirebaseAppCheck.instance.activate(
+      providerApple: kDebugMode
+          ? const AppleDebugProvider()
+          : const AppleAppAttestWithDeviceCheckFallbackProvider(),
+    );
+  } catch (_) {
+    // App Check must never block FCM / gray routing.
+  }
+  return true;
+}
 
-  final coordinator = LaneCoordinator(
-    vault: vault,
+LaneCoordinator _buildCoordinator(
+  _GrayServices services, {
+  required bool firebaseReady,
+}) {
+  return LaneCoordinator(
+    vault: services.vault,
     scout: ReachScout(),
-    trace: TraceSignal(agent),
-    dispatch: GateDispatch(agent, vault),
-    pulse: PulseRelay(vault, enabled: messagingReady),
-    agent: agent,
+    trace: TraceSignal(services.agent),
+    dispatch: GateDispatch(services.agent, services.vault),
+    pulse: PulseRelay(services.vault, enabled: firebaseReady),
+    agent: services.agent,
     runtimeEnabled: PlumeGateConfig.gateReady,
   );
-
-  runApp(PlumeparkApp(coordinator: coordinator));
 }
+
+// ── App shell ───────────────────────────────────────────────────────────
 
 class PlumeparkApp extends StatelessWidget {
   const PlumeparkApp({super.key, this.coordinator});
@@ -84,7 +110,7 @@ class PlumeparkApp extends StatelessWidget {
 
 /// Locks the app to landscape once the player leaves the loading screen.
 Future<void> lockLandscape() async {
-  await SystemChrome.setPreferredOrientations(const [
+  await SystemChrome.setPreferredOrientations(const <DeviceOrientation>[
     DeviceOrientation.landscapeLeft,
     DeviceOrientation.landscapeRight,
   ]);

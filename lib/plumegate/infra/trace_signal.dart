@@ -10,14 +10,30 @@ import 'package:flutter/widgets.dart';
 import '../config/plume_gate_config.dart';
 import 'masked_agent.dart';
 
-/// Debug-only logger — the closure AND its string literals are stripped from
-/// release builds (never leave grep-able tags in a shipped binary).
-void plumeTrace(String Function() message) {
+/// Debug-only sink. `assert` strips both the closure AND its string literals
+/// from release builds so no grep-able tag ships in the shipped binary — the
+/// caller pays the cost of building the message only when the runtime is
+/// still willing to print it.
+void plumeTrace(Object? Function() build) {
   assert(() {
-    debugPrint(message());
+    final message = build();
+    debugPrint(message is String ? message : '$message');
     return true;
   }());
 }
+
+/// Formats a log line with the Plumepark tag shape (`<plumepark:tag> body`).
+/// Kept separate from [plumeTrace] so the tag string is itself lazy — never
+/// concatenated in release paths.
+String _line(String tag, String body) => '<plumepark:$tag> $body';
+
+/// Time-boxes AppsFlyer install / deep-link waits so the config request can
+/// always fire; the SDK sometimes never invokes the callback (e.g. behind an
+/// ad-blocking VPN).
+const Duration _defaultInstallBudget = Duration(seconds: 8);
+const Duration _deepLinkBudget = Duration(seconds: 5);
+const Duration _attentionSettleDelay = Duration(milliseconds: 320);
+const Duration _gcdBudget = Duration(seconds: 12);
 
 /// AppsFlyer wrapper: warms up the SDK, gathers install / re-open / deep-link
 /// attribution and composes the flat config-endpoint body.
@@ -41,93 +57,117 @@ class TraceSignal {
       return;
     }
     try {
-      await _requestTrackingIfNeeded();
-      final sdk = AppsflyerSdk(
-        AppsFlyerOptions(
-          afDevKey: PlumeGateConfig.appsFlyerKey,
-          appId: PlumeGateConfig.iosStoreId,
-          showDebug: kDebugMode,
-          timeToWaitForATTUserAuthorization: 4,
-        ),
-      );
+      await _promptTracking();
+      final sdk = _spawnSdk();
       _sdk = sdk;
-      sdk.onInstallConversionData(_acceptInstall);
-      sdk.onAppOpenAttribution((raw) => _reopen = _flat(raw));
-      sdk.onDeepLinking((result) {
-        final event = result.deepLink?.clickEvent;
-        if (event != null) _deepLink = Map<String, dynamic>.from(event);
-        if (!_deepLinkReady.isCompleted) _deepLinkReady.complete();
-      });
+      _subscribeCallbacks(sdk);
       await sdk.initSdk(
         registerConversionDataCallback: true,
         registerOnAppOpenAttributionCallback: true,
         registerOnDeepLinkingCallback: true,
       );
     } catch (error) {
-      plumeTrace(() => '[PPS.TRACE] init failed: $error');
+      plumeTrace(() => _line('trace', 'init failed: $error'));
       _completeEmpty();
     }
   }
 
-  Future<void> _requestTrackingIfNeeded() async {
+  AppsflyerSdk _spawnSdk() {
+    return AppsflyerSdk(
+      AppsFlyerOptions(
+        afDevKey: PlumeGateConfig.appsFlyerKey,
+        appId: PlumeGateConfig.iosStoreId,
+        showDebug: kDebugMode,
+        timeToWaitForATTUserAuthorization: 4,
+      ),
+    );
+  }
+
+  void _subscribeCallbacks(AppsflyerSdk sdk) {
+    sdk.onInstallConversionData(_acceptInstall);
+    sdk.onAppOpenAttribution((raw) => _reopen = _flatten(raw));
+    sdk.onDeepLinking((result) {
+      final event = result.deepLink?.clickEvent;
+      if (event != null) {
+        _deepLink = Map<String, dynamic>.from(event);
+      }
+      if (!_deepLinkReady.isCompleted) _deepLinkReady.complete();
+    });
+  }
+
+  Future<void> _promptTracking() async {
     if (!Platform.isIOS) return;
     final status = await AppTrackingTransparency.trackingAuthorizationStatus;
     if (status != TrackingStatus.notDetermined) return;
-    // ATT is silently dropped unless the app is already active — wait for the
-    // first frame plus a short beat before asking.
+    // ATT is silently dropped unless the app is already active — wait for
+    // the first frame plus a short beat before asking.
     await WidgetsBinding.instance.endOfFrame;
-    await Future<void>.delayed(const Duration(milliseconds: 320));
+    await Future<void>.delayed(_attentionSettleDelay);
     await AppTrackingTransparency.requestTrackingAuthorization();
   }
 
   Future<void> _acceptInstall(dynamic raw) async {
     try {
-      final received = _flat(raw);
+      final received = _flatten(raw);
       final status = received['status']?.toString().toLowerCase();
-      // AppsFlyer delivers a {status:failure,...} map when it can't reach its
-      // servers (e.g. an ad-blocking VPN). Never merge that error into the body.
-      final failed = status == 'failure' ||
+      // AppsFlyer delivers a {status:failure,...,data:"Request failed"} map
+      // when it can't reach its servers (e.g. an ad-blocking VPN blackholes
+      // *.appsflyersdk.com). Never merge that error map into the payload.
+      final servedError = status == 'failure' ||
           (received['af_status'] == null && received.containsKey('status'));
       plumeTrace(
-        () => '[PPS.TRACE] conversion status=$status '
-            'af_status=${received['af_status']} keys=${received.keys.toList()}',
+        () => _line(
+          'trace',
+          'conversion status=$status '
+              'af_status=${received['af_status']} keys=${received.keys.toList()}',
+        ),
       );
-      if (failed) {
-        _install = <String, dynamic>{};
-      } else if (received['af_status'] == 'Organic') {
-        // First-run false "Organic" — recheck via GCD after a short wait.
-        await Future<void>.delayed(
-          const Duration(seconds: PlumeGateConfig.organicRecheckSeconds),
-        );
-        _install = await _fetchGcd() ?? received;
-      } else {
-        _install = received;
-      }
+      _install = await _classifyInstall(
+        received: received,
+        servedError: servedError,
+      );
     } catch (error) {
-      plumeTrace(() => '[PPS.TRACE] conversion parse error: $error');
+      plumeTrace(() => _line('trace', 'conversion parse error: $error'));
       _install = <String, dynamic>{};
     } finally {
       if (!_installReady.isCompleted) _installReady.complete();
     }
   }
 
-  Map<String, dynamic> _flat(dynamic raw) {
+  Future<Map<String, dynamic>> _classifyInstall({
+    required Map<String, dynamic> received,
+    required bool servedError,
+  }) async {
+    if (servedError) return <String, dynamic>{};
+    if (received['af_status'] != 'Organic') return received;
+    // First-run false "Organic" → recheck via GCD after a short wait.
+    await Future<void>.delayed(
+      const Duration(seconds: PlumeGateConfig.organicRecheckSeconds),
+    );
+    final gcd = await _fetchGcd();
+    return gcd ?? received;
+  }
+
+  Map<String, dynamic> _flatten(dynamic raw) {
     if (raw is! Map) return <String, dynamic>{};
     final map = Map<String, dynamic>.from(raw);
     final payload = map['payload'];
-    return payload is Map ? Map<String, dynamic>.from(payload) : map;
+    if (payload is Map) {
+      return Map<String, dynamic>.from(payload);
+    }
+    return map;
   }
 
   Future<Map<String, dynamic>?> _fetchGcd() async {
     final uid = await appsFlyerId();
     if (uid == null || uid.isEmpty) return null;
+    // iOS GCD keys off the numeric App Store id, not the bundle id.
+    final base = PlumeGateConfig.gcdBase;
+    final joiner = base.contains('?') ? '&' : '?';
+    final uri = Uri.parse(
+      '$base${joiner}app_id=${PlumeGateConfig.iosStoreId}&device_id=$uid',
+    );
     try {
-      // iOS GCD keys off the numeric App Store id, not the bundle id.
-      final base = PlumeGateConfig.gcdBase;
-      final sep = base.contains('?') ? '&' : '?';
-      final uri = Uri.parse(
-        '$base${sep}app_id=${PlumeGateConfig.iosStoreId}&device_id=$uid',
-      );
       final response = await _agent
           .get(
             uri,
@@ -135,7 +175,7 @@ class TraceSignal {
               'Authorization': 'Bearer ${PlumeGateConfig.appsFlyerKey}',
             },
           )
-          .timeout(const Duration(seconds: 12));
+          .timeout(_gcdBudget);
       if (response.statusCode != 200) return null;
       final decoded = jsonDecode(response.body);
       return decoded is Map ? Map<String, dynamic>.from(decoded) : null;
@@ -145,15 +185,12 @@ class TraceSignal {
   }
 
   Future<void> awaitSignals({
-    Duration installTimeout = const Duration(seconds: 8),
+    Duration installTimeout = _defaultInstallBudget,
   }) async {
     await start();
     await Future.wait<void>(<Future<void>>[
       _installReady.future.timeout(installTimeout, onTimeout: () {}),
-      _deepLinkReady.future.timeout(
-        const Duration(seconds: 5),
-        onTimeout: () {},
-      ),
+      _deepLinkReady.future.timeout(_deepLinkBudget, onTimeout: () {}),
     ]);
   }
 
@@ -170,39 +207,54 @@ class TraceSignal {
     String? pushToken,
   }) async {
     final body = <String, dynamic>{};
-    if (_install != null) body.addAll(_install!);
-    if (_reopen != null) {
-      _reopen!.forEach((key, value) => body.putIfAbsent(key, () => value));
-    }
-    if (_deepLink != null) {
-      _deepLink!.forEach((key, value) => body.putIfAbsent(key, () => value));
-    }
+    _mergeInto(body, _install);
+    _mergeIntoWithoutOverride(body, _reopen);
+    _mergeIntoWithoutOverride(body, _deepLink);
 
-    body['af_id'] = await appsFlyerId() ?? body['af_id'] ?? '';
+    final afId = await appsFlyerId();
+    body['af_id'] = afId ?? body['af_id'] ?? '';
     body['bundle_id'] = PlumeGateConfig.bundleId;
     body['os'] = 'iOS';
     body['store_id'] = PlumeGateConfig.platformStoreId;
     body['locale'] = locale;
-    if (pushToken != null &&
+
+    final shouldAttachToken = pushToken != null &&
         pushToken.isNotEmpty &&
-        PlumeGateConfig.firebaseProjectNumber.isNotEmpty) {
+        PlumeGateConfig.firebaseProjectNumber.isNotEmpty;
+    if (shouldAttachToken) {
       body['push_token'] = pushToken;
       body['firebase_project_id'] = PlumeGateConfig.firebaseProjectNumber;
     }
 
-    if (Platform.isIOS) {
-      try {
-        if (await AppTrackingTransparency.trackingAuthorizationStatus ==
-            TrackingStatus.authorized) {
-          final idfa = await AppTrackingTransparency.getAdvertisingIdentifier();
-          if (idfa.isNotEmpty && !idfa.startsWith('00000000-')) {
-            body['sub_id_10'] = idfa;
-          }
-        }
-      } catch (_) {}
-    }
-    plumeTrace(() => '[PPS.TRACE] payload ${jsonEncode(body)}');
+    await _maybeAttachIdfa(body);
+    plumeTrace(() => _line('trace', 'payload ${jsonEncode(body)}'));
     return body;
+  }
+
+  void _mergeInto(Map<String, dynamic> target, Map<String, dynamic>? source) {
+    if (source == null) return;
+    target.addAll(source);
+  }
+
+  void _mergeIntoWithoutOverride(
+    Map<String, dynamic> target,
+    Map<String, dynamic>? source,
+  ) {
+    if (source == null) return;
+    source.forEach((key, value) => target.putIfAbsent(key, () => value));
+  }
+
+  Future<void> _maybeAttachIdfa(Map<String, dynamic> body) async {
+    if (!Platform.isIOS) return;
+    try {
+      final status = await AppTrackingTransparency.trackingAuthorizationStatus;
+      if (status != TrackingStatus.authorized) return;
+      final idfa = await AppTrackingTransparency.getAdvertisingIdentifier();
+      if (idfa.isEmpty || idfa.startsWith('00000000-')) return;
+      body['sub_id_10'] = idfa;
+    } catch (_) {
+      // Never let an IDFA lookup crash the config request.
+    }
   }
 
   void _completeEmpty() {

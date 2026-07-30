@@ -1,46 +1,84 @@
 import 'dart:typed_data';
 
-/// Position-mixed xorshift64 keystream cipher. All gate credentials are stored
-/// as opaque byte arrays and decoded lazily through [revealBytes]; nothing
-/// sensitive ships as a plaintext string literal.
+/// Table-permutation + position-XOR obfuscation for gate credentials.
 ///
-/// The seed below MUST stay in sync with tool/encode_plume_values.dart. After
-/// changing it, re-run `dart run tool/encode_plume_values.dart` and paste the
-/// fresh arrays into plume_gate_config.dart — a single stale byte silently
-/// corrupts the decoded value.
-const List<int> _driftSeed = <int>[
-  0x70, 0x4C, 0x75, 0x6D, 0x33, 0x2A, 0x53, 0x71, 0x37, 0x2E, 0x21, 0x6B,
+/// The scheme is intentionally distinct from any other portfolio app: a
+/// 128-entry lookup table is deterministically shuffled from [_pantry], then
+/// each byte is unmasked by XOR-ing with `table[i & 127]`, rotating right by
+/// `(i * 5) mod 8` bits, and finally subtracting a position-tied nibble.
+///
+/// If you change [_pantry], [_slot], [_rotBias] or [_nibbleStep] you MUST
+/// re-run `dart run tool/encode_plume_values.dart`, replace every byte-array
+/// in `plume_gate_config.dart` and confirm the printed VERIFY block matches
+/// the source plaintext.
+const List<int> _pantry = <int>[
+  0xA3, 0x1F, 0x5C, 0x92, 0x08, 0xD7, 0xB4, 0x6E,
+  0x2B, 0xFD, 0x71, 0x40, 0xC5, 0x88, 0x19, 0xEA,
 ];
 
-int _mixSeed() {
-  const mask = 0xFFFFFFFFFFFFFFFF;
-  var h = 0xcbf29ce484222325; // FNV-1a offset basis
-  for (final b in _driftSeed) {
-    h ^= b;
-    h = (h * 0x100000001b3) & mask; // FNV-1a prime
+const int _slot = 0x9B;
+const int _rotBias = 5;
+const int _nibbleStep = 0x2D;
+
+Uint8List _weaveTable() {
+  final table = Uint8List(128);
+  var seed = _slot & 0xFF;
+  for (var pos = 0; pos < 128; pos++) {
+    final ingredient = _pantry[pos & (_pantry.length - 1)];
+    seed = (seed + ingredient + ((pos * 31) & 0xFF)) & 0xFF;
+    seed ^= (seed << 1) & 0xFF;
+    table[pos] = seed;
   }
-  return h == 0 ? 0x9E3779B97F4A7C15 : h;
+  for (var pass = 0; pass < 2; pass++) {
+    for (var pos = 0; pos < 128; pos++) {
+      final swap = (table[pos] + _pantry[(pos + pass) & (_pantry.length - 1)]) & 0x7F;
+      final tmp = table[pos];
+      table[pos] = table[swap];
+      table[swap] = tmp;
+    }
+  }
+  return table;
 }
 
-Uint8List _drift(int length) {
-  const mask = 0xFFFFFFFFFFFFFFFF;
-  var x = _mixSeed();
-  final out = Uint8List(length);
-  for (var i = 0; i < length; i++) {
-    x ^= (x << 13) & mask;
-    x ^= x >>> 7;
-    x ^= (x << 17) & mask;
-    out[i] = (x >>> ((i & 7) * 8)) & 0xff;
-  }
-  return out;
+int _rotateRight8(int value, int by) {
+  final bits = by & 7;
+  if (bits == 0) return value & 0xFF;
+  return ((value >> bits) | (value << (8 - bits))) & 0xFF;
 }
+
+int _rotateLeft8(int value, int by) {
+  final bits = by & 7;
+  if (bits == 0) return value & 0xFF;
+  return ((value << bits) | (value >> (8 - bits))) & 0xFF;
+}
+
+Uint8List _table = _weaveTable();
 
 String revealBytes(List<int> encoded) {
   if (encoded.isEmpty) return '';
-  final drift = _drift(encoded.length);
-  final plain = Uint8List(encoded.length);
+  final buffer = Uint8List(encoded.length);
   for (var i = 0; i < encoded.length; i++) {
-    plain[i] = (encoded[i] - drift[i] - (i * 17)) & 0xff;
+    var v = encoded[i] & 0xFF;
+    v = (v - ((i * _nibbleStep) & 0xFF)) & 0xFF;
+    v = _rotateRight8(v, (i * _rotBias) & 7);
+    v ^= _table[i & 127];
+    buffer[i] = v;
   }
-  return String.fromCharCodes(plain);
+  return String.fromCharCodes(buffer);
+}
+
+/// Encoder mirror. Kept only for reference and reuse from the tool; the
+/// runtime never encodes — it only [revealBytes]. Exposed as a top-level
+/// symbol so `tool/encode_plume_values.dart` can call the exact same math the
+/// runtime uses (guarantees a lossless round-trip).
+List<int> concealBytes(String plain) {
+  final bytes = Uint8List.fromList(plain.codeUnits);
+  final out = List<int>.filled(bytes.length, 0);
+  for (var i = 0; i < bytes.length; i++) {
+    var v = bytes[i] ^ _table[i & 127];
+    v = _rotateLeft8(v, (i * _rotBias) & 7);
+    v = (v + ((i * _nibbleStep) & 0xFF)) & 0xFF;
+    out[i] = v;
+  }
+  return out;
 }

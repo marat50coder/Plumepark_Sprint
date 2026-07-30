@@ -11,6 +11,20 @@ import 'infra/pulse_relay.dart';
 import 'infra/reach_scout.dart';
 import 'infra/trace_signal.dart';
 
+/// Progress milestones surfaced to the splash bar. Kept as named constants
+/// so the pipeline reads as a state machine and the numbers are easy to
+/// tweak in one place.
+class _Beat {
+  const _Beat._();
+  static const double undecidedInterfaceOk = 0.28;
+  static const double undecidedNetworkOk = 0.48;
+  static const double undecidedSignalsResolved = 0.72;
+  static const double returningNetworkOk = 0.62;
+  static const double nativeNetworkOk = 0.55;
+  static const double coldStartLead = 0.12;
+  static const double done = 1.0;
+}
+
 /// The whole routing brain. [decide] runs the cold-start → connectivity →
 /// attribution → config pipeline and returns where to send the user.
 class LaneCoordinator {
@@ -37,57 +51,84 @@ class LaneCoordinator {
   Future<GateTarget>? _decideFuture;
 
   /// De-duplicates only *concurrent* calls (the splash can build twice at
-  /// startup → avoids a double attribution / config POST). The cache clears on
-  /// completion so a later call — e.g. Retry after Wi-Fi returns — re-runs the
-  /// whole pipeline instead of replaying a stale OfflineLane forever.
+  /// startup → avoids a double attribution / config POST). The cache clears
+  /// on completion so a later call — e.g. Retry after Wi-Fi returns —
+  /// re-runs the whole pipeline instead of replaying a stale OfflineLane
+  /// forever.
   Future<GateTarget> decide({
     required void Function(double value) onProgress,
-  }) =>
-      _decideFuture ??= _decide(onProgress: onProgress)
-          .whenComplete(() => _decideFuture = null);
+  }) {
+    final pending = _decideFuture;
+    if (pending != null) return pending;
+    final fresh = _decide(onProgress: onProgress)
+        .whenComplete(() => _decideFuture = null);
+    _decideFuture = fresh;
+    return fresh;
+  }
 
   Future<GateTarget> _decide({
     required void Function(double value) onProgress,
   }) async {
     if (!enabled) {
-      onProgress(1);
+      onProgress(_Beat.done);
       return const NativeLane();
     }
 
     pulse.onTokenChanged = _refreshForToken;
-    final coldRoute = await ColdTapReader.consume();
-    if (coldRoute != null) {
-      await vault.saveRoute(LaneRoute.portal);
-      await vault.consumePushUrl();
-      unawaited(_backgroundDispatch());
-      onProgress(1);
-      return PortalLane(coldRoute, coldLaunch: true);
-    }
 
-    onProgress(0.12);
-    return switch (vault.route) {
-      LaneRoute.undecided => _firstDecision(onProgress),
-      LaneRoute.portal => _returningPortal(onProgress),
-      LaneRoute.native => _returningNative(onProgress),
-    };
+    final coldRoute = await ColdTapReader.consume();
+    if (coldRoute != null) return _routeColdStart(coldRoute, onProgress);
+
+    onProgress(_Beat.coldStartLead);
+    return _routeByStoredRoute(onProgress);
+  }
+
+  Future<GateTarget> _routeColdStart(
+    String url,
+    void Function(double) onProgress,
+  ) async {
+    await vault.saveRoute(LaneRoute.portal);
+    await vault.consumePushUrl();
+    unawaited(_backgroundDispatch());
+    onProgress(_Beat.done);
+    return PortalLane(url, coldLaunch: true);
+  }
+
+  Future<GateTarget> _routeByStoredRoute(void Function(double) onProgress) {
+    switch (vault.route) {
+      case LaneRoute.undecided:
+        return _firstDecision(onProgress);
+      case LaneRoute.portal:
+        return _returningPortal(onProgress);
+      case LaneRoute.native:
+        return _returningNative(onProgress);
+    }
   }
 
   Future<GateTarget> _firstDecision(void Function(double) progress) async {
     if (!await scout.hasInterface()) {
       return const OfflineLane(returnToNative: false);
     }
-    progress(0.28);
+    progress(_Beat.undecidedInterfaceOk);
+
     try {
       await pulse.boot();
-    } catch (_) {}
+    } catch (_) {
+      // Pulse failure is never fatal for the gate — attribution + config can
+      // still resolve without a push token.
+    }
+
     if (!await scout.canReachNetwork()) {
       return const OfflineLane(returnToNative: false);
     }
-    progress(0.48);
+    progress(_Beat.undecidedNetworkOk);
+
     await trace.awaitSignals();
-    progress(0.72);
+    progress(_Beat.undecidedSignalsResolved);
+
     final reply = await _requestConfig();
-    progress(1);
+    progress(_Beat.done);
+
     if (reply.hasDestination) {
       await vault.saveRoute(LaneRoute.portal);
       return PortalLane(reply.url!);
@@ -100,25 +141,31 @@ class LaneCoordinator {
     if (!await scout.hasInterface()) {
       return const OfflineLane(returnToNative: false);
     }
+
     final pending = await vault.consumePushUrl();
     if (pending != null && pending.isNotEmpty) {
-      progress(1);
+      progress(_Beat.done);
       return PortalLane(pending);
     }
+
     final cached = await vault.savedUrl();
-    if (cached != null && !vault.cachedUrlExpired) {
-      progress(1);
+    final cacheStillValid = cached != null && !vault.cachedUrlExpired;
+    if (cacheStillValid) {
+      progress(_Beat.done);
       return PortalLane(cached);
     }
 
     await Future.wait<void>(<Future<void>>[pulse.boot(), trace.start()]);
+
     if (!await scout.canReachNetwork()) {
       return const OfflineLane(returnToNative: false);
     }
-    progress(0.62);
+    progress(_Beat.returningNetworkOk);
+
     await trace.awaitSignals(installTimeout: const Duration(seconds: 5));
     final reply = await _requestConfig();
-    progress(1);
+    progress(_Beat.done);
+
     if (reply.hasDestination) return PortalLane(reply.url!);
     if (cached != null) return PortalLane(cached);
     return const OfflineLane(returnToNative: false);
@@ -126,18 +173,22 @@ class LaneCoordinator {
 
   Future<GateTarget> _returningNative(void Function(double) progress) async {
     if (!await scout.hasInterface()) {
-      progress(1);
+      progress(_Beat.done);
       return const NativeLane();
     }
+
     await Future.wait<void>(<Future<void>>[pulse.boot(), trace.start()]);
+
     if (!await scout.canReachNetwork()) {
-      progress(1);
+      progress(_Beat.done);
       return const NativeLane();
     }
-    progress(0.55);
+    progress(_Beat.nativeNetworkOk);
+
     await trace.awaitSignals();
     final reply = await _requestConfig();
-    progress(1);
+    progress(_Beat.done);
+
     if (!reply.hasDestination) return const NativeLane();
     await vault.saveRoute(LaneRoute.portal);
     return PortalLane(reply.url!);
@@ -158,12 +209,16 @@ class LaneCoordinator {
         trace.awaitSignals(),
       ]);
       await _requestConfig();
-    } catch (_) {}
+    } catch (_) {
+      // Cold-start background dispatch is fire-and-forget by design.
+    }
   }
 
   Future<void> _refreshForToken(String token) async {
     try {
       await _requestConfig(token: token);
-    } catch (_) {}
+    } catch (_) {
+      // Token-refresh background dispatch is fire-and-forget by design.
+    }
   }
 }

@@ -5,49 +5,81 @@ import 'package:http/http.dart' as http;
 
 import '../config/plume_gate_config.dart';
 
-/// HTTP client that presents a real Mobile Safari User-Agent (never a
-/// Dart/Flutter/CFNetwork fingerprint). The same UA is reused by the WebView so
-/// the partner backend sees one consistent client.
+/// iOS build tag Safari reports in `Mobile/...`. Deliberately different from
+/// the sibling apps' fallback build number so the fingerprint is unique.
+const String _mobileBuildTag = '15E302';
+
+/// Minimum iOS major version the fallback UA advertises. Anything lower gets
+/// normalised up so the UA cannot claim iOS 12 on a device where WebKit
+/// exposes iOS 18 features.
+const int _minAdvertisedMajor = 18;
+
+/// Fallback iOS version presented when the real system version can't be
+/// resolved (non-iOS host / permission failure / plugin exception). Picked
+/// to be different from the sibling apps' fallback so the UA string cannot
+/// be used to cluster binaries.
+const String _fallbackIosVersion = '18.4';
+
+/// HTTP client that presents a Mobile Safari User-Agent (never a
+/// Dart/Flutter/CFNetwork fingerprint). The same UA is reused by the WebView
+/// so the partner backend sees one consistent client.
 class MaskedAgent extends http.BaseClient {
-  final http.Client _transport = http.Client();
+  MaskedAgent({http.Client? transport, DeviceInfoPlugin? deviceInfo})
+      : _transport = transport ?? http.Client(),
+        _deviceInfo = deviceInfo ?? DeviceInfoPlugin();
+
+  final http.Client _transport;
+  final DeviceInfoPlugin _deviceInfo;
   String? _userAgent;
 
+  String get userAgent => _userAgent ??= _buildFallback();
+
   Future<void> prepare() async {
+    _userAgent = await _resolveUserAgent();
+  }
+
+  Future<String> _resolveUserAgent() async {
+    if (!Platform.isIOS) return _buildFallback();
     try {
-      if (!Platform.isIOS) {
-        _userAgent = _fallback();
-        return;
-      }
-      final info = await DeviceInfoPlugin().iosInfo;
-      _userAgent = _mobileSafari(_normalizedIos(info.systemVersion));
+      final info = await _deviceInfo.iosInfo;
+      final version = _normalizeSystemVersion(info.systemVersion);
+      return _composeSafari(version);
     } catch (_) {
-      _userAgent = _fallback();
+      return _buildFallback();
     }
   }
 
-  String get userAgent => _userAgent ?? _fallback();
-
-  String _normalizedIos(String raw) {
-    final components = raw
-        .split('.')
-        .map((part) => int.tryParse(part))
-        .whereType<int>()
-        .take(3)
-        .toList();
-    if (components.isEmpty || components.first < 18) return '18.6';
-    return components.join('.');
+  String _normalizeSystemVersion(String raw) {
+    final parts = <int>[];
+    for (final chunk in raw.split('.')) {
+      final value = int.tryParse(chunk);
+      if (value == null) continue;
+      parts.add(value);
+      if (parts.length == 3) break;
+    }
+    if (parts.isEmpty || parts.first < _minAdvertisedMajor) {
+      return _fallbackIosVersion;
+    }
+    return parts.join('.');
   }
 
   // GAME THEME CATEGORY: crash (no appid/appname suffix — see gray_user_agent).
-  String _mobileSafari(String iosVersion) {
-    final cpu = iosVersion.replaceAll('.', '_');
-    return 'Mozilla/5.0 (iPhone; CPU iPhone OS $cpu like Mac OS X) '
-        'AppleWebKit/${PlumeGateConfig.webKitVersion} (KHTML, like Gecko) '
-        'Version/${PlumeGateConfig.safariVersion} Mobile/15E148 '
-        'Safari/${PlumeGateConfig.safariTail}';
+  String _composeSafari(String iosVersion) {
+    final cpuTag = iosVersion.replaceAll('.', '_');
+    final buffer = StringBuffer('Mozilla/5.0 (iPhone; CPU iPhone OS ')
+      ..write(cpuTag)
+      ..write(' like Mac OS X) AppleWebKit/')
+      ..write(PlumeGateConfig.webKitVersion)
+      ..write(' (KHTML, like Gecko) Version/')
+      ..write(PlumeGateConfig.safariVersion)
+      ..write(' Mobile/')
+      ..write(_mobileBuildTag)
+      ..write(' Safari/')
+      ..write(PlumeGateConfig.safariTail);
+    return buffer.toString();
   }
 
-  String _fallback() => _mobileSafari('18.6');
+  String _buildFallback() => _composeSafari(_fallbackIosVersion);
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) {

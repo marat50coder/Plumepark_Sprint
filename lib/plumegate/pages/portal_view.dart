@@ -13,9 +13,10 @@ import '../infra/masked_agent.dart';
 import '../infra/pulse_relay.dart';
 import '../infra/reach_scout.dart';
 import 'no_signal_screen.dart';
+import 'webview_injections.dart';
 
-/// Full-screen WebView shell for the gray flow. Loads the offer URL, keeps the
-/// viewport native (zoom lock, tap polish, inset guard, inline media) and
+/// Full-screen WebView shell for the gray flow. Loads the offer URL, keeps
+/// the viewport native (zoom lock, tap polish, inset guard, inline media) and
 /// handles offline / redirect-loop / cold-start-push recovery.
 class PortalView extends StatefulWidget {
   const PortalView({
@@ -39,6 +40,20 @@ class PortalView extends StatefulWidget {
   State<PortalView> createState() => _PortalViewState();
 }
 
+/// Delay ladder used after a rotation event: WKWebView keeps the previous
+/// viewport width for a few hundred milliseconds, so we poke resize a handful
+/// of times as the native frame settles instead of waiting for the site's own
+/// debouncer.
+const List<int> _rotationNudgeMs = <int>[40, 160, 320, 560, 850];
+
+/// Beat delay between the final `pageFinished` reflow and the cold-start
+/// reload — long enough for immersive mode to actually take effect.
+const Duration _postLoadBeat = Duration(milliseconds: 800);
+
+/// Cold-launch stagger before the initial `loadRequest` — lets immersive mode
+/// finish transitioning so the WebView measures the correct viewport.
+const Duration _coldSettleDelay = Duration(milliseconds: 280);
+
 class _PortalViewState extends State<PortalView> with WidgetsBindingObserver {
   late final WebViewController _controller;
   StreamSubscription<List<ConnectivityResult>>? _networkSubscription;
@@ -54,52 +69,65 @@ class _PortalViewState extends State<PortalView> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _enterImmersive();
+    _pinChrome();
+    _controller = _buildController();
+    _wireExternalEvents();
+    _kickoff();
+  }
+
+  // ── Setup ──────────────────────────────────────────────────────────────
+
+  void _pinChrome() {
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     SystemChrome.setPreferredOrientations(const <DeviceOrientation>[
       DeviceOrientation.portraitUp,
       DeviceOrientation.portraitDown,
       DeviceOrientation.landscapeLeft,
       DeviceOrientation.landscapeRight,
     ]);
+  }
 
-    final params = Platform.isIOS
-        ? WebKitWebViewControllerCreationParams(
-            allowsInlineMediaPlayback: true,
-            mediaTypesRequiringUserAction: const <PlaybackMediaTypes>{},
-          )
-        : const PlatformWebViewControllerCreationParams();
-    _controller =
-        WebViewController.fromPlatformCreationParams(
-            params,
-            onPermissionRequest: (request) => request.grant(),
-          )
-          ..setJavaScriptMode(JavaScriptMode.unrestricted)
-          ..setBackgroundColor(Colors.black)
-          ..setUserAgent(widget.agent.userAgent)
-          ..enableZoom(false)
-          ..setNavigationDelegate(_navigation());
-    if (_controller.platform is WebKitWebViewController) {
-      (_controller.platform as WebKitWebViewController)
-          .setAllowsBackForwardNavigationGestures(true);
+  WebViewController _buildController() {
+    final PlatformWebViewControllerCreationParams params;
+    if (Platform.isIOS) {
+      params = WebKitWebViewControllerCreationParams(
+        allowsInlineMediaPlayback: true,
+        mediaTypesRequiringUserAction: const <PlaybackMediaTypes>{},
+      );
+    } else {
+      params = const PlatformWebViewControllerCreationParams();
     }
+    final controller = WebViewController.fromPlatformCreationParams(
+      params,
+      onPermissionRequest: (request) => request.grant(),
+    );
+    controller
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setBackgroundColor(Colors.black)
+      ..setUserAgent(widget.agent.userAgent)
+      ..enableZoom(false)
+      ..setNavigationDelegate(_navigation());
+    final platform = controller.platform;
+    if (platform is WebKitWebViewController) {
+      platform.setAllowsBackForwardNavigationGestures(true);
+    }
+    return controller;
+  }
 
-    widget.pulse.onDestination = (url) {
-      final uri = Uri.tryParse(url);
-      if (mounted && uri != null && uri.hasScheme) {
-        _controller.loadRequest(uri);
-      }
-    };
+  void _wireExternalEvents() {
+    widget.pulse.onDestination = _navigateFromPush;
     _networkSubscription = widget.scout.changes.listen((states) {
-      if (states.every((state) => state == ConnectivityResult.none)) {
-        // Connectivity definitively gone — show offline immediately, no DNS
-        // probe (a probe hangs for seconds while offline and lets the WebView
-        // render its built-in error page first).
-        _goOffline();
-      }
+      final allOff = states.every((state) => state == ConnectivityResult.none);
+      // Connectivity definitively gone — show offline immediately, no DNS
+      // probe (a probe hangs for seconds while offline and lets the WebView
+      // render its built-in error page first).
+      if (allOff) _goOffline();
     });
+  }
 
+  void _kickoff() {
     if (widget.coldLaunch) {
-      _settleColdViewport();
+      unawaited(_settleColdViewport());
     } else {
       _viewportReady = true;
       _controller.loadRequest(Uri.parse(widget.url));
@@ -107,75 +135,89 @@ class _PortalViewState extends State<PortalView> with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) => _consumePending());
   }
 
-  void _enterImmersive() {
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+  void _navigateFromPush(String url) {
+    final uri = Uri.tryParse(url);
+    if (!mounted || uri == null || !uri.hasScheme) return;
+    _controller.loadRequest(uri);
   }
 
   Future<void> _settleColdViewport() async {
-    _enterImmersive();
-    // Let immersive settle in the phone's ACTUAL orientation before mounting so
-    // WKWebView measures the correct viewport. No landscape nudge (that made a
-    // cold-start push link open sideways then flip). Residual stretch is fixed
-    // by the post-load resize + single reload, in the current orientation.
-    await Future<void>.delayed(const Duration(milliseconds: 280));
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    // Let immersive mode settle in the ACTUAL orientation before mounting so
+    // WKWebView measures the correct viewport. No landscape nudge (that made
+    // cold-start push links open sideways then flip).
+    await Future<void>.delayed(_coldSettleDelay);
     if (!mounted) return;
     setState(() => _viewportReady = true);
     await _controller.loadRequest(Uri.parse(widget.url));
   }
 
+  // ── Lifecycle ──────────────────────────────────────────────────────────
+
   @override
   void didChangeMetrics() {
     if (!mounted) return;
     setState(() {});
-    final view = View.of(context);
-    final size = view.physicalSize;
-    final rotated = _lastMetricsSize != null &&
-        ((_lastMetricsSize!.width < _lastMetricsSize!.height) !=
-            (size.width < size.height));
+    final size = View.of(context).physicalSize;
+    final previous = _lastMetricsSize;
     _lastMetricsSize = size;
-    if (!rotated) return;
-    _enterImmersive();
-    // WKWebView keeps the pre-rotation viewport width for a few hundred ms, so
-    // the site renders at the wrong width right after the flip. Poke resize a
-    // few times as the native frame settles so the page reflows quickly.
+    if (previous == null) return;
+    final wasPortrait = previous.width < previous.height;
+    final nowPortrait = size.width < size.height;
+    if (wasPortrait == nowPortrait) return;
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     _metricsDebounce?.cancel();
-    _pokeReflow(const [40, 160, 320, 560, 850]);
+    _pokeReflow(_rotationNudgeMs);
   }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    _consumePending();
+  }
+
+  Future<void> _consumePending() async {
+    final value = await widget.vault.consumePushUrl();
+    if (value == null) return;
+    final uri = Uri.tryParse(value);
+    if (!mounted || uri == null || !uri.hasScheme) return;
+    await _controller.loadRequest(uri);
+  }
+
+  // ── Injection helpers ──────────────────────────────────────────────────
+
+  Future<void> _run(String source) =>
+      _controller.runJavaScript(source).catchError((_) {});
 
   void _pokeReflow(List<int> delaysMs) {
     for (final ms in delaysMs) {
       Timer(Duration(milliseconds: ms), () {
         if (!mounted) return;
-        _controller.runJavaScript(
-          'window.dispatchEvent(new Event("orientationchange"));'
-          'window.dispatchEvent(new Event("resize"));'
-          'if(window.visualViewport)'
-          '  window.visualViewport.dispatchEvent(new Event("resize"));',
-        ).catchError((_) {});
+        _run(resizeNudge);
       });
     }
     _metricsDebounce = Timer(const Duration(milliseconds: 320), () {
       if (!mounted) return;
-      _installInsetGuard();
-      _installZoomLock();
+      _applyEssentialInjections();
     });
   }
 
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      _enterImmersive();
-      _consumePending();
-    }
+  void _applyEssentialInjections() {
+    _run(insetSheetPatch);
+    _run(zoomLockPatch);
   }
 
-  Future<void> _consumePending() async {
-    final value = await widget.vault.consumePushUrl();
-    final uri = value == null ? null : Uri.tryParse(value);
-    if (mounted && uri != null && uri.hasScheme) {
-      await _controller.loadRequest(uri);
-    }
+  void _applyAllInjections() {
+    _run(insetSheetPatch);
+    _run(zoomLockPatch);
+    _run(tapPolishPatch);
+    _run(keyboardLiftPatch);
+    if (Platform.isIOS) _run(focusScalePatch);
+    _run(inlineMediaPatch);
   }
+
+  // ── Navigation delegate ────────────────────────────────────────────────
 
   NavigationDelegate _navigation() {
     return NavigationDelegate(
@@ -184,76 +226,80 @@ class _PortalViewState extends State<PortalView> with WidgetsBindingObserver {
       },
       onPageFinished: (_) {
         _redirectAttempts = 0;
-        _installInsetGuard();
-        _installZoomLock();
-        _installTapPolish();
-        _installKeyboardLift();
-        _installFocusScaleGuard();
-        _installInlinePlayback();
-        Future<void>.delayed(const Duration(milliseconds: 800), () async {
-          if (!mounted) return;
-          setState(() {});
-          await _controller.runJavaScript(
-            'window.dispatchEvent(new Event("resize"));'
-            'window.visualViewport?.dispatchEvent(new Event("resize"));',
-          );
-          _installInsetGuard();
-          if (widget.coldLaunch && !_coldReloadIssued) {
-            _coldReloadIssued = true;
-            await _controller.reload();
-          }
-        });
+        _applyAllInjections();
+        Future<void>.delayed(_postLoadBeat, _finaliseAfterLoad);
       },
-      onWebResourceError: (error) {
-        // -999 = cancelled (a new navigation superseded this one).
-        if (error.errorCode == -999) return;
-        // WKWebView sometimes reports isForMainFrame as null for the main
-        // navigation — treat null as main-frame so a real load failure is
-        // never silently swallowed (that left the app "frozen").
-        final mainFrame = error.isForMainFrame ?? true;
-        final lower = error.description.toLowerCase();
-        final redirectLoop = error.errorCode == -1007 ||
-            lower.contains('too_many_redirects') ||
-            lower.contains('too many redirects');
-        if (redirectLoop && _lastMainUrl != null && _redirectAttempts < 3) {
-          _redirectAttempts++;
-          _controller.loadRequest(Uri.parse(_lastMainUrl!));
-          return;
-        }
-        if (!mainFrame) return;
-        _showOfflineAfterProbe();
-      },
-      onNavigationRequest: (request) {
-        final uri = Uri.tryParse(request.url);
-        if (uri == null) return NavigationDecision.prevent;
-        if (<String>{
-          'http',
-          'https',
-          'about',
-          'data',
-          'blob',
-        }.contains(uri.scheme)) {
-          if (request.isMainFrame) _lastMainUrl = request.url;
-          return NavigationDecision.navigate;
-        }
-        launchUrl(uri, mode: LaunchMode.externalApplication);
-        return NavigationDecision.prevent;
-      },
+      onWebResourceError: _handleResourceError,
+      onNavigationRequest: _handleNavigationRequest,
     );
   }
 
-  /// Confirms the outage with a reachability probe (WebView load errors can be
-  /// transient) before routing to the offline screen.
+  Future<void> _finaliseAfterLoad() async {
+    if (!mounted) return;
+    setState(() {});
+    await _run(resizeNudge);
+    _run(insetSheetPatch);
+    if (widget.coldLaunch && !_coldReloadIssued) {
+      _coldReloadIssued = true;
+      await _controller.reload();
+    }
+  }
+
+  static const Set<String> _passThroughSchemes = <String>{
+    'http',
+    'https',
+    'about',
+    'data',
+    'blob',
+  };
+
+  NavigationDecision _handleNavigationRequest(NavigationRequest request) {
+    final uri = Uri.tryParse(request.url);
+    if (uri == null) return NavigationDecision.prevent;
+    if (_passThroughSchemes.contains(uri.scheme)) {
+      if (request.isMainFrame) _lastMainUrl = request.url;
+      return NavigationDecision.navigate;
+    }
+    launchUrl(uri, mode: LaunchMode.externalApplication);
+    return NavigationDecision.prevent;
+  }
+
+  void _handleResourceError(WebResourceError error) {
+    // -999 = cancelled (a new navigation superseded this one).
+    if (error.errorCode == -999) return;
+    // WKWebView sometimes reports isForMainFrame as null for the main
+    // navigation — treat null as main-frame so a real load failure is never
+    // silently swallowed (that left the app "frozen").
+    final mainFrame = error.isForMainFrame ?? true;
+    final description = error.description.toLowerCase();
+    final isRedirectLoop = error.errorCode == -1007 ||
+        description.contains('too_many_redirects') ||
+        description.contains('too many redirects');
+    if (isRedirectLoop &&
+        _lastMainUrl != null &&
+        _redirectAttempts < 3) {
+      _redirectAttempts++;
+      _controller.loadRequest(Uri.parse(_lastMainUrl!));
+      return;
+    }
+    if (!mainFrame) return;
+    unawaited(_showOfflineAfterProbe());
+  }
+
+  // ── Offline routing ────────────────────────────────────────────────────
+
+  /// Confirms the outage with a reachability probe (WebView load errors can
+  /// be transient) before routing to the offline screen.
   Future<void> _showOfflineAfterProbe() async {
     if (_offlineShown) return;
-    bool online = true;
+    var online = true;
     try {
       online = await widget.scout.canReachNetwork();
     } catch (_) {
       online = false;
     }
     if (online) return;
-    _goOffline();
+    await _goOffline();
   }
 
   /// Routes to the offline screen immediately (no probe). Guarded so multiple
@@ -261,19 +307,14 @@ class _PortalViewState extends State<PortalView> with WidgetsBindingObserver {
   Future<void> _goOffline() async {
     if (_offlineShown || !mounted) return;
     _offlineShown = true;
-    String current;
-    try {
-      current = await _controller.currentUrl() ?? widget.url;
-    } catch (_) {
-      current = widget.url;
-    }
+    final currentUrl = await _readCurrentUrl();
     if (!mounted) return;
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
         builder: (_) => NoSignalScreen(
           scout: widget.scout,
           retryBuilder: (_) => PortalView(
-            url: current,
+            url: currentUrl,
             vault: widget.vault,
             scout: widget.scout,
             pulse: widget.pulse,
@@ -284,195 +325,15 @@ class _PortalViewState extends State<PortalView> with WidgetsBindingObserver {
     );
   }
 
-  void _installInsetGuard() {
-    _controller.runJavaScript(r'''
-(() => {
-  const view = window;
-  if (view.__ppsInsetGuard) return;
-  view.__ppsInsetGuard = true;
-  const tag = 'pps-inset-sheet';
-  const declarations = [
-    ':root{',
-    '--safe-area-inset-top:0px!important;',
-    '--safe-area-inset-right:0px!important;',
-    '--safe-area-inset-bottom:0px!important;',
-    '--safe-area-inset-left:0px!important;',
-    '--sat:0px!important;--sar:0px!important;',
-    '--sab:0px!important;--sal:0px!important;',
-    '--safe-top:0px!important;--safe-right:0px!important;',
-    '--safe-bottom:0px!important;--safe-left:0px!important;',
-    '}',
-    // Lock document edges: no rubber-band overscroll that reveals the black
-    // scaffold above/below the site. Does not touch the site's own layout.
-    'html,body{overscroll-behavior:none!important;',
-    'overscroll-behavior-y:none!important;}'
-  ].join('');
-  const typing = () => {
-    const vv = view.visualViewport;
-    return !!vv && vv.height < view.innerHeight * 0.75;
-  };
-  const apply = () => {
-    if (typing()) return;
-    const anchor = document.head || document.documentElement;
-    if (!anchor) return;
-    let meta = document.querySelector('meta[name="viewport"]');
-    if (!meta) {
-      meta = document.createElement('meta');
-      meta.name = 'viewport';
-      meta.content = 'width=device-width, initial-scale=1, viewport-fit=contain';
-      anchor.appendChild(meta);
-    } else {
-      const trimmed = (meta.content || '')
-        .replace(/,?\s*viewport-fit\s*=\s*\w+/ig, '').trim();
-      meta.content = `${trimmed}${trimmed ? ', ' : ''}viewport-fit=contain`;
+  Future<String> _readCurrentUrl() async {
+    try {
+      return await _controller.currentUrl() ?? widget.url;
+    } catch (_) {
+      return widget.url;
     }
-    let sheet = document.getElementById(tag);
-    if (!sheet) {
-      sheet = document.createElement('style');
-      sheet.id = tag;
-      anchor.appendChild(sheet);
-    }
-    sheet.textContent = declarations;
-  };
-  const queue = () => {
-    view.setTimeout(apply, 170);
-    view.setTimeout(apply, 640);
-  };
-  ['pushState', 'replaceState'].forEach((name) => {
-    const base = history[name];
-    history[name] = function(...args) {
-      const out = base.apply(this, args);
-      queue();
-      return out;
-    };
-  });
-  view.addEventListener('popstate', queue);
-  apply();
-  view.setInterval(apply, 2900);
-})();
-''');
   }
 
-  void _installZoomLock() {
-    _controller.runJavaScript(r'''
-(() => {
-  if (window.__ppsZoomLock) return;
-  window.__ppsZoomLock = true;
-  const pin = () => {
-    const anchor = document.head || document.documentElement;
-    if (!anchor) return;
-    let meta = document.querySelector('meta[name="viewport"]');
-    if (!meta) {
-      meta = document.createElement('meta');
-      meta.setAttribute('name', 'viewport');
-      anchor.appendChild(meta);
-    }
-    meta.setAttribute('content',
-      'width=device-width, initial-scale=1.0, maximum-scale=1.0, ' +
-      'minimum-scale=1.0, user-scalable=no, viewport-fit=contain');
-  };
-  pin();
-  const block = (e) => { e.preventDefault(); };
-  ['gesturestart', 'gesturechange', 'gestureend'].forEach((t) =>
-    document.addEventListener(t, block, {passive: false}));
-  document.addEventListener('touchmove', (e) => {
-    if (e.scale !== undefined && e.scale !== 1) e.preventDefault();
-  }, {passive: false});
-  let prevTap = 0;
-  document.addEventListener('touchend', (e) => {
-    const now = Date.now();
-    if (now - prevTap <= 300) e.preventDefault();
-    prevTap = now;
-  }, {passive: false});
-  ['pushState', 'replaceState'].forEach((name) => {
-    const base = history[name];
-    history[name] = function(...args) {
-      const out = base.apply(this, args);
-      setTimeout(pin, 150);
-      return out;
-    };
-  });
-  window.addEventListener('popstate', () => setTimeout(pin, 150));
-})();
-''');
-  }
-
-  void _installTapPolish() {
-    _controller.runJavaScript(r'''
-(() => {
-  if (window.__ppsTapPolish) return;
-  window.__ppsTapPolish = true;
-  const node = document.createElement('style');
-  node.id = 'pps-tap-polish';
-  node.textContent =
-    '*{-webkit-tap-highlight-color:transparent!important;}' +
-    '*:not(input):not(textarea):not([contenteditable="true"]){' +
-      '-webkit-touch-callout:none!important;}';
-  (document.head || document.documentElement).appendChild(node);
-})();
-''');
-  }
-
-  void _installKeyboardLift() {
-    _controller.runJavaScript(r'''
-(() => {
-  if (window.__ppsInputLift) return;
-  window.__ppsInputLift = true;
-  const editable = (n) => !!n && (
-    n.matches?.('input, textarea, select, [contenteditable="true"]')
-  );
-  const lift = () => {
-    const active = document.activeElement;
-    if (!editable(active)) return;
-    active.scrollIntoView({behavior: 'auto', block: 'nearest'});
-  };
-  document.addEventListener('focusin', (event) => {
-    if (editable(event.target)) window.setTimeout(lift, 350);
-  }, true);
-})();
-''');
-  }
-
-  void _installFocusScaleGuard() {
-    if (!Platform.isIOS) return;
-    _controller.runJavaScript(r'''
-(() => {
-  if (window.__ppsFocusScale) return;
-  window.__ppsFocusScale = true;
-  const node = document.createElement('style');
-  node.textContent =
-    'input,textarea,select,[contenteditable="true"]{' +
-    'font-size:max(16px,1em)!important;}';
-  (document.head || document.documentElement).appendChild(node);
-})();
-''');
-  }
-
-  void _installInlinePlayback() {
-    _controller.runJavaScript(r'''
-(() => {
-  if (window.__ppsInlineMedia) return;
-  window.__ppsInlineMedia = true;
-  const wake = (video) => {
-    if (!(video instanceof HTMLVideoElement)) return;
-    video.setAttribute('playsinline', '');
-    video.setAttribute('webkit-playsinline', '');
-    video.playsInline = true;
-    video.autoplay = true;
-    const p = video.play();
-    if (p?.catch) p.catch(() => {});
-  };
-  const walk = (n) => {
-    if (n instanceof HTMLVideoElement) wake(n);
-    n.querySelectorAll?.('video').forEach(wake);
-  };
-  walk(document);
-  new MutationObserver((records) => {
-    records.forEach((record) => record.addedNodes.forEach(walk));
-  }).observe(document.documentElement, {childList: true, subtree: true});
-})();
-''');
-  }
+  // ── Teardown ───────────────────────────────────────────────────────────
 
   @override
   void dispose() {
@@ -490,31 +351,33 @@ class _PortalViewState extends State<PortalView> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final safe = MediaQuery.of(context).viewPadding;
+    // Respect notch/Dynamic Island (top + sides) AND the home indicator
+    // (bottom) in BOTH orientations. Cold-start uses viewPadding (never
+    // EdgeInsets.zero) so the bottom inset is not lost while immersive mode
+    // settles.
+    final padding = EdgeInsets.only(
+      top: safe.top,
+      bottom: safe.bottom,
+      left: safe.left,
+      right: safe.right,
+    );
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) async {
-        if (!didPop && await _controller.canGoBack()) {
+        if (didPop) return;
+        if (await _controller.canGoBack()) {
           await _controller.goBack();
         }
       },
       child: Scaffold(
         backgroundColor: Colors.black,
         resizeToAvoidBottomInset: false,
-        body: _viewportReady
-            ? Padding(
-                // Respect notch/Dynamic Island (top + sides) AND the home
-                // indicator (bottom) in BOTH orientations. Cold-start uses
-                // viewPadding (never EdgeInsets.zero) so the bottom inset is
-                // not lost while immersive mode settles.
-                padding: EdgeInsets.only(
-                  top: safe.top,
-                  bottom: safe.bottom,
-                  left: safe.left,
-                  right: safe.right,
-                ),
+        body: !_viewportReady
+            ? const ColoredBox(color: Colors.black)
+            : Padding(
+                padding: padding,
                 child: WebViewWidget(controller: _controller),
-              )
-            : const ColoredBox(color: Colors.black),
+              ),
       ),
     );
   }
