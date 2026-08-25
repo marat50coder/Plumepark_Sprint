@@ -9,6 +9,7 @@ import '../core/widgets.dart';
 import 'achievements_screen.dart';
 import 'bestiary_screen.dart';
 import 'collection_screen.dart';
+import 'daily_bonus_dialog.dart';
 import 'daily_tasks_screen.dart';
 import 'game_screen.dart';
 import 'how_to_play_screen.dart';
@@ -30,6 +31,24 @@ class _MenuScreenState extends State<MenuScreen> {
   final bank = AssetBank.instance;
 
   ChickenDef get chicken => kChickens[store.selectedChicken];
+
+  @override
+  void initState() {
+    super.initState();
+    // Show the daily welcome bonus once per calendar day, after the first
+    // frame so the menu is already visible behind the dialog.
+    if (store.canClaimStreak) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _maybeShowDailyBonus();
+      });
+    }
+  }
+
+  Future<void> _maybeShowDailyBonus() async {
+    if (!mounted || !store.canClaimStreak) return;
+    final awarded = await DailyBonusDialog.show(context);
+    if (awarded > 0 && mounted) setState(() {});
+  }
 
   Future<void> _open(Widget page) async {
     await Navigator.of(context).push(
