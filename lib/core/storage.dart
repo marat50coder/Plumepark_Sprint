@@ -177,6 +177,65 @@ class GameStore {
     _p.setStringList('daily_claimed', s.toList());
   }
 
+  // ---- Daily welcome-bonus streak ----
+  //
+  // The streak is a 7-day cycle. Coming back on consecutive calendar days
+  // advances the pointer up to day 7 (bigger reward). Missing a day resets
+  // the pointer to day 1. The pointer is persisted between claims — the
+  // "current day" surfaced to the UI before claiming is `nextStreakDay`.
+
+  /// Coin rewards for days 1..7 of the streak (index = day - 1).
+  static const List<int> kStreakRewards = <int>[
+    25, 40, 60, 90, 130, 180, 300,
+  ];
+
+  /// Length of the streak cycle. Kept as a getter so the UI stays in sync
+  /// with the rewards list.
+  int get streakCycleLength => kStreakRewards.length;
+
+  /// Last claimed streak day (1..7). 0 means "never claimed".
+  int get lastStreakDay => _p.getInt('streak_day') ?? 0;
+
+  /// Calendar day of the last claim (YYYY-MM-DD). Empty when never claimed.
+  String get lastStreakDate => _p.getString('streak_date') ?? '';
+
+  /// True while today's welcome bonus has not been claimed yet.
+  bool get canClaimStreak => lastStreakDate != _today;
+
+  /// Day the player is currently on. Peek without mutating storage — the UI
+  /// calls this to render "today" in the calendar before the tap on Claim.
+  int get nextStreakDay {
+    if (!canClaimStreak) return lastStreakDay;
+    if (lastStreakDay == 0) return 1;
+    final resumed = _isYesterday(lastStreakDate);
+    if (!resumed) return 1;
+    return (lastStreakDay % streakCycleLength) + 1;
+  }
+
+  /// Reward the player is about to receive if they claim right now.
+  int get nextStreakReward => kStreakRewards[nextStreakDay - 1];
+
+  /// Records the claim, awards coins and returns the amount granted.
+  /// Returns 0 if the bonus was already claimed today (no-op).
+  int claimStreak() {
+    if (!canClaimStreak) return 0;
+    final day = nextStreakDay;
+    final reward = kStreakRewards[day - 1];
+    _p.setInt('streak_day', day);
+    _p.setString('streak_date', _today);
+    addCoins(reward);
+    return reward;
+  }
+
+  bool _isYesterday(String isoDate) {
+    if (isoDate.isEmpty) return false;
+    final yesterday = DateTime.now().subtract(const Duration(days: 1));
+    final tag =
+        '${yesterday.year}-${yesterday.month.toString().padLeft(2, '0')}-'
+        '${yesterday.day.toString().padLeft(2, '0')}';
+    return isoDate == tag;
+  }
+
   /// Wipes all progress and restores first-launch defaults.
   Future<void> resetProgress() async {
     final sound = soundOn;
