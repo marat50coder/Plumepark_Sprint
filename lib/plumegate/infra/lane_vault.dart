@@ -11,12 +11,19 @@ const String _prefsNamespace = 'pps.lane';
 /// Concrete key names. Kept together so the prefix cannot silently drift.
 const String _kRoute = '$_prefsNamespace.route';
 const String _kExpiry = '$_prefsNamespace.expiry';
+const String _kCachedAt = '$_prefsNamespace.cached_at';
 const String _kInviteAfter = '$_prefsNamespace.invite.after';
 const String _kPushAllowed = '$_prefsNamespace.push.allowed';
 const String _kPushDenied = '$_prefsNamespace.push.os_denied';
 
 const String _kSecureDestination = '$_prefsNamespace.secure.destination';
 const String _kSecurePending = '$_prefsNamespace.secure.pending';
+
+/// Hard safety net on how long a cached destination URL is trusted, even
+/// when the server sent a longer explicit expiry. Prevents a stale portal
+/// from surviving a big clock jump (device date change, long-suspended
+/// process, etc.) that would otherwise let a dead URL keep loading.
+const int _maxCacheAgeSeconds = 24 * 60 * 60;
 
 int _epochSeconds() => DateTime.now().millisecondsSinceEpoch ~/ 1000;
 
@@ -62,8 +69,15 @@ class LaneVault {
   Future<void> cacheUrl(String url, int? expiresAt) async {
     try {
       await _secure.write(key: _kSecureDestination, value: url);
+      // Always refresh the "cached at" wall-clock so the safety ceiling
+      // resets on every successful fetch.
+      await _prefs.setInt(_kCachedAt, _epochSeconds());
       if (expiresAt != null) {
         await _prefs.setInt(_kExpiry, expiresAt);
+      } else {
+        // Server dropped the explicit expiry — do the same locally so a
+        // stale value from a previous response cannot keep the cache alive.
+        await _prefs.remove(_kExpiry);
       }
     } catch (_) {
       // Cache failure is never fatal; the caller re-fetches next launch.
@@ -71,6 +85,13 @@ class LaneVault {
   }
 
   bool get cachedUrlExpired {
+    // Safety ceiling: trust the cache for at most [_maxCacheAgeSeconds]
+    // regardless of what the server sent. Also treat a missing "cached at"
+    // stamp (older builds) as expired so we always re-fetch on upgrade.
+    final cachedAt = _prefs.getInt(_kCachedAt);
+    if (cachedAt == null) return true;
+    if (_epochSeconds() - cachedAt >= _maxCacheAgeSeconds) return true;
+
     final expiry = _prefs.getInt(_kExpiry);
     if (expiry == null) return true;
     return _epochSeconds() >= expiry;

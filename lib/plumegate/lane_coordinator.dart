@@ -151,6 +151,13 @@ class LaneCoordinator {
     final cached = await vault.savedUrl();
     final cacheStillValid = cached != null && !vault.cachedUrlExpired;
     if (cacheStillValid) {
+      // Fast-path: use the cached URL immediately, but still warm up push
+      // + attribution in the background. That way the permit screen's
+      // `canOfferPermission()` gate has a live FirebaseMessaging instance
+      // and any subsequent config POST carries a fresh token / attribution
+      // — without paying for the round-trip on every launch.
+      unawaited(pulse.boot());
+      unawaited(trace.start());
       progress(_Beat.done);
       return PortalLane(cached);
     }

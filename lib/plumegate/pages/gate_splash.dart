@@ -23,6 +23,10 @@ const Color _barFillEnd = Color(0xFF2E9E4F);
 const Duration _minVisibleSplash = Duration(milliseconds: 1400);
 const Duration _handoffPause = Duration(milliseconds: 40);
 const Duration _hardDeadline = Duration(seconds: 20);
+// Give the width tween time to visibly land on 100% before we replace the
+// splash. Slightly longer than the tween itself so the fill is fully
+// painted at the top of the last frame.
+const Duration _fillCompletionDwell = Duration(milliseconds: 380);
 
 /// Gray-flow splash: plays the loading art while [LaneCoordinator.decide]
 /// runs the attribution → config pipeline, then routes to the WebView (gray)
@@ -39,7 +43,10 @@ class GateSplash extends StatefulWidget {
 }
 
 class _GateSplashState extends State<GateSplash> {
-  double _progress = 0;
+  // Seed with a small non-zero fill so the yellow bar is visible from the
+  // very first frame — otherwise the user briefly sees an "empty pill"
+  // over the loading art before the first progress beat arrives.
+  double _progress = 0.05;
   GateTarget? _target;
   bool _resolveKicked = false;
   bool _navigating = false;
@@ -111,11 +118,23 @@ class _GateSplashState extends State<GateSplash> {
     final target = _target;
     if (_navigating || target == null) return;
 
+    // Snap the visible progress to 100% first — the coordinator may finish
+    // at 0.92 or wherever the last beat landed. This is what makes the fill
+    // tween start playing towards the end of the bar.
+    if (mounted && _progress < 1.0) {
+      setState(() => _progress = 1.0);
+    }
+
     final elapsed = DateTime.now().difference(_startedAt);
     final remaining = _minVisibleSplash - elapsed;
     if (remaining > Duration.zero) {
       await Future<void>.delayed(remaining);
     }
+
+    // Even if the min-visible time is already exhausted, hold long enough
+    // for the fill tween to visibly reach 100% so the player never sees a
+    // half-filled bar jumping to the next screen.
+    await Future<void>.delayed(_fillCompletionDwell);
 
     if (!mounted || _navigating) return;
     _navigating = true;
@@ -277,7 +296,13 @@ class _SplashScaffold extends StatelessWidget {
   }
 }
 
-class _SplashBar extends StatelessWidget {
+/// Animated fill bar for the gray splash.
+///
+/// The width is smoothly interpolated with a [TweenAnimationBuilder] so
+/// every coordinator beat eases in instead of jumping. A subtle glossy
+/// highlight sits on top for a little 3D depth. No moving stripes —
+/// the fill itself does the talking.
+class _SplashBar extends StatefulWidget {
   const _SplashBar({
     required this.progress,
     required this.width,
@@ -289,48 +314,103 @@ class _SplashBar extends StatelessWidget {
   final double height;
 
   @override
+  State<_SplashBar> createState() => _SplashBarState();
+}
+
+class _SplashBarState extends State<_SplashBar> {
+  double _from = 0;
+  double _to = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _to = widget.progress.clamp(0.0, 1.0);
+    _from = _to;
+  }
+
+  @override
+  void didUpdateWidget(covariant _SplashBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final next = widget.progress.clamp(0.0, 1.0);
+    if (next != _to) {
+      _from = _to;
+      _to = next;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final h = widget.height;
     return SizedBox(
-      width: width,
-      height: height,
+      width: widget.width,
+      height: h,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: 0.28),
-          borderRadius: BorderRadius.circular(height),
+          color: Colors.black.withValues(alpha: 0.52),
+          borderRadius: BorderRadius.circular(h),
           border: Border.all(
-            color: Colors.white.withValues(alpha: 0.85),
+            color: Colors.white.withValues(alpha: 0.95),
             width: 2,
           ),
           boxShadow: const <BoxShadow>[
             BoxShadow(
-              color: Colors.black26,
-              blurRadius: 8,
+              color: Colors.black38,
+              blurRadius: 10,
               offset: Offset(0, 3),
             ),
           ],
         ),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(height),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: TweenAnimationBuilder<double>(
-              duration: const Duration(milliseconds: 320),
-              curve: Curves.easeOut,
-              tween: Tween<double>(begin: 0, end: progress.clamp(0.0, 1.0)),
-              builder: (context, value, _) => FractionallySizedBox(
-                widthFactor: value <= 0 ? 0.001 : value,
-                child: const DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: <Color>[
-                        _barFillTop,
-                        _barFillMid,
-                        _barFillEnd,
-                      ],
-                    ),
-                  ),
+          borderRadius: BorderRadius.circular(h),
+          child: TweenAnimationBuilder<double>(
+            tween: Tween<double>(begin: _from, end: _to),
+            duration: const Duration(milliseconds: 320),
+            curve: Curves.easeOut,
+            builder: (context, value, _) {
+              final v = value.clamp(0.0, 1.0);
+              final visible = v < 0.05 ? 0.05 : v;
+              return Align(
+                alignment: Alignment.centerLeft,
+                child: FractionallySizedBox(
+                  widthFactor: visible,
+                  child: _SplashFill(height: h),
                 ),
-              ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SplashFill extends StatelessWidget {
+  const _SplashFill({required this.height});
+
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: <Color>[_barFillTop, _barFillMid, _barFillEnd],
+        ),
+        borderRadius: BorderRadius.circular(height),
+      ),
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: FractionallySizedBox(
+          heightFactor: 0.42,
+          widthFactor: 1,
+          child: Container(
+            margin: EdgeInsets.symmetric(
+              horizontal: height * 0.4,
+              vertical: height * 0.12,
+            ),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.32),
+              borderRadius: BorderRadius.circular(height),
             ),
           ),
         ),

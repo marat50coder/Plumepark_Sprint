@@ -16,7 +16,9 @@ class LoadingScreen extends StatefulWidget {
 }
 
 class _LoadingScreenState extends State<LoadingScreen> {
-  double _progress = 0;
+  // Kick off with a small non-zero fill so the yellow bar is visible on the
+  // very first frame instead of showing an empty pill for ~100ms.
+  double _progress = 0.06;
   bool _assetsReady = false;
   bool _finishing = false;
   double _elapsed = 0;
@@ -209,51 +211,111 @@ class _LoadingScreenState extends State<LoadingScreen> {
   }
 }
 
-class _ProgressBar extends StatelessWidget {
+/// Animated fill bar for the loading screen.
+///
+/// The width is smoothly interpolated with a [TweenAnimationBuilder] so
+/// each jump of the outer `_progress` value eases in over ~220ms instead
+/// of ticking in 60ms steps. A subtle glossy highlight sits on top for a
+/// little 3D depth. No moving stripes — the fill itself does the talking.
+class _ProgressBar extends StatefulWidget {
   final double progress;
   final double height;
   const _ProgressBar({required this.progress, required this.height});
 
   @override
+  State<_ProgressBar> createState() => _ProgressBarState();
+}
+
+class _ProgressBarState extends State<_ProgressBar> {
+  // Track the previous target so the width tween starts from the last
+  // rendered value instead of snapping back to zero on each rebuild.
+  double _from = 0;
+  double _to = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _to = widget.progress.clamp(0.0, 1.0);
+    _from = _to;
+  }
+
+  @override
+  void didUpdateWidget(covariant _ProgressBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final next = widget.progress.clamp(0.0, 1.0);
+    if (next != _to) {
+      _from = _to;
+      _to = next;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final h = widget.height;
     return Container(
-      height: height,
+      height: h,
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.28),
-        borderRadius: BorderRadius.circular(height),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.85), width: 2),
+        // Deeper track so the empty portion always reads as a visible groove
+        // over bright loading art.
+        color: Colors.black.withValues(alpha: 0.52),
+        borderRadius: BorderRadius.circular(h),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.95), width: 2),
         boxShadow: const [
-          BoxShadow(color: Colors.black26, blurRadius: 8, offset: Offset(0, 3)),
+          BoxShadow(color: Colors.black38, blurRadius: 10, offset: Offset(0, 3)),
         ],
       ),
       child: ClipRRect(
+        borderRadius: BorderRadius.circular(h),
+        child: TweenAnimationBuilder<double>(
+          tween: Tween<double>(begin: _from, end: _to),
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOut,
+          builder: (context, value, _) {
+            // Guarantee a small yellow lead even at zero progress — the bar
+            // should never look "unstarted" while the game is doing work.
+            final v = value.clamp(0.0, 1.0);
+            final visible = v < 0.06 ? 0.06 : v;
+            return Align(
+              alignment: Alignment.centerLeft,
+              child: FractionallySizedBox(
+                widthFactor: visible,
+                child: _FillContent(height: h),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _FillContent extends StatelessWidget {
+  const _FillContent({required this.height});
+
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFFFFD84D), AppColors.gold, AppColors.goldDeep],
+        ),
         borderRadius: BorderRadius.circular(height),
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: FractionallySizedBox(
-            widthFactor: progress.clamp(0.0, 1.0),
-            child: Container(
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFFFFD84D), AppColors.gold, AppColors.goldDeep],
-                ),
-                borderRadius: BorderRadius.circular(height),
-              ),
-              child: Align(
-                alignment: Alignment.topCenter,
-                child: FractionallySizedBox(
-                  heightFactor: 0.45,
-                  widthFactor: 1,
-                  child: Container(
-                    margin: EdgeInsets.symmetric(
-                        horizontal: height * 0.4, vertical: height * 0.12),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.35),
-                      borderRadius: BorderRadius.circular(height),
-                    ),
-                  ),
-                ),
-              ),
+      ),
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: FractionallySizedBox(
+          heightFactor: 0.45,
+          widthFactor: 1,
+          child: Container(
+            margin: EdgeInsets.symmetric(
+              horizontal: height * 0.4,
+              vertical: height * 0.12,
+            ),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.35),
+              borderRadius: BorderRadius.circular(height),
             ),
           ),
         ),

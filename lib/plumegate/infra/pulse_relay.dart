@@ -125,6 +125,12 @@ class PulseRelay {
 
   Future<bool> canOfferPermission() async {
     if (!enabled || _vault.pushDeniedByOs) return false;
+    // Boot on demand: the returning-portal fast-path (valid URL cache) does
+    // NOT call [boot] to save time, so [_messaging] can still be null the
+    // first time the splash asks whether to re-show the permit prompt after
+    // a snooze expires. Without this lazy boot, `null messaging → false`
+    // silently swallowed the "3 days elapsed → invite again" logic.
+    await boot();
     final messaging = _messaging;
     if (messaging == null) return false;
     final settings = await messaging.getNotificationSettings();
