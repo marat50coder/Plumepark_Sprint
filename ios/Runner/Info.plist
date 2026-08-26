@@ -79,5 +79,13 @@
 	</dict>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSCameraUsageDescription</key>
+	<string>Plumepark Sprint needs access to your camera so you can take a profile picture.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Plumepark Sprint needs access to your photos so you can pick a profile picture.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Plumepark Sprint may save the profile picture you take back to your photo library.</string>
+	<key>NSUserTrackingUsageDescription</key>
+	<string>This lets us understand how players find and enjoy Plumepark Sprint so we can improve the game.</string>
 </dict>
 </plist>
