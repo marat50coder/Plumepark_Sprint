@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
@@ -59,7 +61,8 @@ class _DailyBonusDialogState extends State<DailyBonusDialog> {
       _awarded = reward;
     });
     Audio.instance.play(Sfx.mission);
-    await Future<void>.delayed(const Duration(milliseconds: 900));
+    // Hold long enough for the confetti burst to peak and fade.
+    await Future<void>.delayed(const Duration(milliseconds: 1400));
     if (mounted) Navigator.of(context).pop(reward);
   }
 
@@ -89,32 +92,48 @@ class _DailyBonusDialogState extends State<DailyBonusDialog> {
                 maxWidth: landscape ? 620 : 460,
                 maxHeight: media.size.height - 32,
               ),
-              child: GlassPanel(
-                padding: EdgeInsets.fromLTRB(
-                  landscape ? 20 : 22,
-                  landscape ? 14 : 22,
-                  landscape ? 20 : 22,
-                  landscape ? 14 : 20,
-                ),
-                radius: 30,
-                opacity: 0.9,
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      _header(landscape: landscape),
-                      SizedBox(height: landscape ? 10 : 16),
-                      _StreakGrid(
-                        rewards: rewards,
-                        currentDay: currentDay,
-                        claimed: _claimed,
-                        landscape: landscape,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: <Widget>[
+                  GlassPanel(
+                    padding: EdgeInsets.fromLTRB(
+                      landscape ? 20 : 22,
+                      landscape ? 14 : 22,
+                      landscape ? 20 : 22,
+                      landscape ? 14 : 20,
+                    ),
+                    radius: 30,
+                    opacity: 0.9,
+                    child: SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          _header(landscape: landscape),
+                          SizedBox(height: landscape ? 10 : 16),
+                          _StreakGrid(
+                            rewards: rewards,
+                            currentDay: currentDay,
+                            claimed: _claimed,
+                            landscape: landscape,
+                          ),
+                          SizedBox(height: landscape ? 12 : 18),
+                          _footer(currentDay, rewards[currentDay - 1]),
+                        ],
                       ),
-                      SizedBox(height: landscape ? 12 : 18),
-                      _footer(currentDay, rewards[currentDay - 1]),
-                    ],
+                    ),
                   ),
-                ),
+                  // Confetti burst overlays the dialog when the reward is
+                  // claimed. IgnorePointer keeps it purely decorative — taps
+                  // still land on the Claim button underneath.
+                  if (_claimed)
+                    const Positioned.fill(
+                      child: IgnorePointer(
+                        child: _ConfettiBurst(
+                          duration: Duration(milliseconds: 1400),
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
           ),
@@ -454,4 +473,167 @@ class _AwardedBanner extends StatelessWidget {
         begin: const Offset(0.9, 0.9), end: const Offset(1, 1),
         curve: Curves.easeOutBack);
   }
+}
+
+// ─────────────────────────────────────────────────────────────────
+// Confetti burst.
+//
+// Lightweight, dependency-free celebration effect drawn with a single
+// [CustomPaint] driven by one [AnimationController]. Particles emit from
+// near the gift icon, follow a ballistic path (initial velocity + gravity)
+// and fade out during the last quarter of the burst so the dialog
+// dismisses cleanly. Same seed every time → stable, artist-friendly look
+// without any per-frame randomness.
+// ─────────────────────────────────────────────────────────────────
+
+class _ConfettiBurst extends StatefulWidget {
+  const _ConfettiBurst({required this.duration});
+  final Duration duration;
+
+  @override
+  State<_ConfettiBurst> createState() => _ConfettiBurstState();
+}
+
+class _ConfettiBurstState extends State<_ConfettiBurst>
+    with SingleTickerProviderStateMixin {
+  static const int _pieceCount = 36;
+
+  static const List<Color> _palette = <Color>[
+    Color(0xFFF5A623), // gold
+    Color(0xFFFFD84D), // light gold
+    AppColors.green,
+    Color(0xFF9BE07A), // light green
+    AppColors.cyan,
+    Color(0xFFE0552B), // coral
+    Colors.white,
+  ];
+
+  late final AnimationController _controller;
+  late final List<_ConfettiPiece> _pieces;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(vsync: this, duration: widget.duration)
+      ..forward();
+    _pieces = _spawnPieces();
+  }
+
+  List<_ConfettiPiece> _spawnPieces() {
+    // Fixed seed keeps the burst visually consistent every time.
+    final rand = math.Random(1729);
+    return List<_ConfettiPiece>.generate(_pieceCount, (_) {
+      // Upward fan, ±63° from straight up.
+      final angle = -math.pi / 2 + (rand.nextDouble() - 0.5) * 2.2;
+      final speed = 240 + rand.nextDouble() * 220;
+      return _ConfettiPiece(
+        vx: math.cos(angle) * speed,
+        vy: math.sin(angle) * speed,
+        startDx: (rand.nextDouble() - 0.5) * 44,
+        color: _palette[rand.nextInt(_palette.length)],
+        spin: (rand.nextDouble() - 0.5) * 8,
+        shape: rand.nextInt(3),
+        size: 6 + rand.nextDouble() * 6,
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (_, _) => CustomPaint(
+        painter: _ConfettiPainter(
+          pieces: _pieces,
+          progress: _controller.value,
+        ),
+        size: Size.infinite,
+      ),
+    );
+  }
+}
+
+class _ConfettiPiece {
+  const _ConfettiPiece({
+    required this.vx,
+    required this.vy,
+    required this.startDx,
+    required this.color,
+    required this.spin,
+    required this.shape,
+    required this.size,
+  });
+
+  final double vx;
+  final double vy;
+  final double startDx;
+  final Color color;
+  final double spin; // rotations per burst
+  final int shape; // 0 rect, 1 circle, 2 triangle
+  final double size;
+}
+
+class _ConfettiPainter extends CustomPainter {
+  _ConfettiPainter({required this.pieces, required this.progress});
+
+  final List<_ConfettiPiece> pieces;
+  final double progress;
+
+  // Tuned so pieces spread outward across the panel then settle down before
+  // the dialog auto-dismisses — no confetti should still be soaring when
+  // the pop() lands.
+  static const double _gravity = 850;
+  static const double _timeScale = 0.65;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (progress <= 0) return;
+    final origin = Offset(size.width / 2, size.height * 0.22);
+    final fade = progress < 0.75
+        ? 1.0
+        : (1 - (progress - 0.75) / 0.25).clamp(0.0, 1.0);
+    final t = progress * _timeScale;
+    final paint = Paint();
+
+    for (final p in pieces) {
+      final x = origin.dx + p.startDx + p.vx * t;
+      final y = origin.dy + p.vy * t + 0.5 * _gravity * t * t;
+      paint.color = p.color.withValues(alpha: fade);
+
+      canvas.save();
+      canvas.translate(x, y);
+      canvas.rotate(p.spin * progress * math.pi);
+      switch (p.shape) {
+        case 0:
+          canvas.drawRect(
+            Rect.fromCenter(
+              center: Offset.zero,
+              width: p.size,
+              height: p.size * 0.55,
+            ),
+            paint,
+          );
+        case 1:
+          canvas.drawCircle(Offset.zero, p.size * 0.35, paint);
+        default:
+          final path = Path()
+            ..moveTo(0, -p.size * 0.55)
+            ..lineTo(p.size * 0.4, p.size * 0.45)
+            ..lineTo(-p.size * 0.4, p.size * 0.45)
+            ..close();
+          canvas.drawPath(path, paint);
+      }
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _ConfettiPainter oldDelegate) =>
+      oldDelegate.progress != progress;
 }
