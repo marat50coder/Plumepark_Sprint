@@ -88,11 +88,13 @@
 	<key>NSUserTrackingUsageDescription</key>
 	<string>We use this to keep your gameplay rewards and offers relevant to you.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Some in-game offers may ask to use the camera.</string>
+	<string>Plumepark Sprint needs access to your camera so you can take a profile picture.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Some in-game offers may ask to use the microphone.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Some in-game offers may let you save or upload an image.</string>
+	<string>Plumepark Sprint needs access to your photos so you can pick a profile picture.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Plumepark Sprint may save the profile picture you take back to your photo library.</string>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>https</string>

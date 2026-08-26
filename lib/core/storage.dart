@@ -71,6 +71,37 @@ class GameStore {
   int upgradeLevel(String key) => _p.getInt('upg_$key') ?? 0;
   void setUpgradeLevel(String key, int level) => _p.setInt('upg_$key', level);
 
+  // ---- Player profile ----
+  //
+  // Nickname and avatar are optional and purely cosmetic — every screen that
+  // reads them tolerates an empty value and falls back to sensible defaults
+  // (e.g. the selected chicken portrait for the avatar, "Player" for the nick).
+
+  /// Player-chosen display name. Empty when never set.
+  String get nickname => _p.getString('profile_nick') ?? '';
+
+  /// Persists a trimmed nickname (empty string clears it).
+  Future<void> setNickname(String value) async {
+    final trimmed = value.trim();
+    if (trimmed.isEmpty) {
+      await _p.remove('profile_nick');
+    } else {
+      await _p.setString('profile_nick', trimmed);
+    }
+  }
+
+  /// Absolute path to the current avatar image on disk. Empty when unset.
+  String get avatarPath => _p.getString('profile_avatar') ?? '';
+
+  /// Stores the avatar file path. Pass an empty string to clear it.
+  Future<void> setAvatarPath(String path) async {
+    if (path.isEmpty) {
+      await _p.remove('profile_avatar');
+    } else {
+      await _p.setString('profile_avatar', path);
+    }
+  }
+
   // ---- Settings ----
   bool get soundOn => _p.getBool('soundOn') ?? true;
   set soundOn(bool v) => _p.setBool('soundOn', v);
@@ -236,11 +267,15 @@ class GameStore {
     return isoDate == tag;
   }
 
-  /// Wipes all progress and restores first-launch defaults.
+  /// Wipes all progress and restores first-launch defaults. Audio/haptics
+  /// preferences and the player profile (nickname + avatar) survive the wipe
+  /// because they aren't progress — they're personal choices.
   Future<void> resetProgress() async {
     final sound = soundOn;
     final music = musicOn;
     final haptics = hapticsOn;
+    final nick = nickname;
+    final avatar = avatarPath;
     await _p.clear();
     _p.setInt('coins', 0);
     _p.setStringList('unlockedChickens', ['0']);
@@ -248,5 +283,7 @@ class GameStore {
     _p.setBool('soundOn', sound);
     _p.setBool('musicOn', music);
     _p.setBool('hapticsOn', haptics);
+    if (nick.isNotEmpty) _p.setString('profile_nick', nick);
+    if (avatar.isNotEmpty) _p.setString('profile_avatar', avatar);
   }
 }
