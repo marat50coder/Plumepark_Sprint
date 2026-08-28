@@ -1,39 +1,46 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'core/theme.dart';
-import 'screens/loading_screen.dart';
+import 'halls/dawn_curtain.dart';
+import 'yard/tint.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  // Allow any orientation during loading; the game locks to landscape later.
-  SystemChrome.setPreferredOrientations(const [
+  await _primeChrome();
+  runApp(const CoopDashApp());
+}
+
+Future<void> _primeChrome() async {
+  await SystemChrome.setPreferredOrientations(const <DeviceOrientation>[
     DeviceOrientation.portraitUp,
     DeviceOrientation.landscapeLeft,
     DeviceOrientation.landscapeRight,
   ]);
-  SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-  runApp(const PlumeparkApp());
+  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
 }
 
-class PlumeparkApp extends StatelessWidget {
-  const PlumeparkApp({super.key});
+/// Pins the stage to landscape after the loading curtain hands off.
+Future<void> pinWideStage() async {
+  await SystemChrome.setPreferredOrientations(const <DeviceOrientation>[
+    DeviceOrientation.landscapeLeft,
+    DeviceOrientation.landscapeRight,
+  ]);
+}
+
+class CoopDashApp extends StatelessWidget {
+  const CoopDashApp({super.key});
+
+  static final GlobalKey<NavigatorState> _nav = GlobalKey<NavigatorState>();
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Plumepark Sprint',
+      navigatorKey: _nav,
       debugShowCheckedModeBanner: false,
-      theme: buildTheme(),
-      home: const LoadingScreen(),
+      theme: weaveYardTheme(),
+      home: const DawnCurtain(),
+      builder: (context, child) => child ?? const SizedBox.shrink(),
     );
   }
-}
-
-/// Locks the app to landscape once the player leaves the loading screen.
-Future<void> lockLandscape() async {
-  await SystemChrome.setPreferredOrientations(const [
-    DeviceOrientation.landscapeLeft,
-    DeviceOrientation.landscapeRight,
-  ]);
 }

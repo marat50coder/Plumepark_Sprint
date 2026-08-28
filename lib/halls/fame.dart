@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
-import '../core/storage.dart';
-import '../core/theme.dart';
-import '../core/widgets.dart';
+import '../yard/coop_book.dart';
+import '../yard/tint.dart';
+import '../yard/chips.dart';
 
 class _Rank {
   final String name;
@@ -20,8 +20,8 @@ const _ranks = <_Rank>[
   _Rank('Legend', 3000),
 ];
 
-class RecordsScreen extends StatelessWidget {
-  const RecordsScreen({super.key});
+class FameHall extends StatelessWidget {
+  const FameHall({super.key});
 
   String _time(int s) {
     final m = s ~/ 60;
@@ -31,7 +31,7 @@ class RecordsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final s = GameStore.instance;
+    final s = CoopBook.shared;
     final score = s.highScore;
     var rankIndex = 0;
     for (int i = 0; i < _ranks.length; i++) {
@@ -43,7 +43,7 @@ class RecordsScreen extends StatelessWidget {
         ? 1.0
         : (score - rank.threshold) / (next.threshold - rank.threshold);
 
-    return InfoScaffold(
+    return HallFrame(
       title: 'Hall of Fame',
       icon: Icons.workspace_premium_rounded,
       // Landscape layout: rank panel on the left, records grid on the right.
@@ -53,7 +53,7 @@ class RecordsScreen extends StatelessWidget {
         children: [
           Expanded(
             flex: 5,
-            child: GlassPanel(
+            child: FrostCard(
               padding: const EdgeInsets.all(18),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -64,7 +64,7 @@ class RecordsScreen extends StatelessWidget {
                     decoration: const BoxDecoration(
                       shape: BoxShape.circle,
                       gradient: LinearGradient(
-                          colors: [Color(0xFFFFD84D), AppColors.goldDeep]),
+                          colors: [Color(0xFFFFD84D), YardTint.goldDeep]),
                       boxShadow: [
                         BoxShadow(
                             color: Color(0x55E8890B),
@@ -80,19 +80,19 @@ class RecordsScreen extends StatelessWidget {
                       duration: 1400.ms),
                   const SizedBox(height: 10),
                   Text(rank.name,
-                      style: AppText.display
-                          .copyWith(fontSize: 26, color: AppColors.goldDeep)),
+                      style: YardType.display
+                          .copyWith(fontSize: 26, color: YardTint.goldDeep)),
                   Text('Best score  $score',
-                      style: AppText.body.copyWith(fontSize: 14)),
+                      style: YardType.body.copyWith(fontSize: 14)),
                   const SizedBox(height: 12),
-                  ProgressRow(value: progress, color: AppColors.gold),
+                  MeterRow(value: progress, color: YardTint.gold),
                   const SizedBox(height: 6),
                   Text(
                     next == null
                         ? 'Maximum rank reached!'
                         : '${next.threshold - score} points to ${next.name}',
                     textAlign: TextAlign.center,
-                    style: AppText.body.copyWith(fontSize: 12),
+                    style: YardType.body.copyWith(fontSize: 12),
                   ),
                 ],
               ),
@@ -106,9 +106,9 @@ class RecordsScreen extends StatelessWidget {
                 Expanded(
                   child: Row(
                     children: [
-                      Expanded(child: _record(Icons.timer_rounded, 'Longest Run', _time(s.bestTime), AppColors.cyan)),
+                      Expanded(child: _record(Icons.timer_rounded, 'Longest Run', _time(s.bestTime), YardTint.cyan)),
                       const SizedBox(width: 12),
-                      Expanded(child: _record(Icons.egg_rounded, 'Most Eggs (run)', '${s.bestRunEggs}', AppColors.green)),
+                      Expanded(child: _record(Icons.egg_rounded, 'Most Eggs (run)', '${s.bestRunEggs}', YardTint.green)),
                     ],
                   ),
                 ),
@@ -116,9 +116,9 @@ class RecordsScreen extends StatelessWidget {
                 Expanded(
                   child: Row(
                     children: [
-                      Expanded(child: _record(Icons.eco, 'Best Coins (run)', '${s.bestRunCoins}', AppColors.gold)),
+                      Expanded(child: _record(Icons.eco, 'Best Coins (run)', '${s.bestRunCoins}', YardTint.gold)),
                       const SizedBox(width: 12),
-                      Expanded(child: _record(Icons.directions_run_rounded, 'Total Runs', '${s.totalRuns}', AppColors.purple)),
+                      Expanded(child: _record(Icons.directions_run_rounded, 'Total Runs', '${s.totalRuns}', YardTint.purple)),
                     ],
                   ),
                 ),
@@ -131,7 +131,7 @@ class RecordsScreen extends StatelessWidget {
   }
 
   Widget _record(IconData icon, String label, String value, Color color) {
-    return GlassPanel(
+    return FrostCard(
       padding: const EdgeInsets.all(12),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -143,10 +143,10 @@ class RecordsScreen extends StatelessWidget {
                   fontFamily: 'Baloo2',
                   fontWeight: FontWeight.w700,
                   fontSize: 24,
-                  color: AppColors.ink)),
+                  color: YardTint.ink)),
           Text(label,
               textAlign: TextAlign.center,
-              style: AppText.body.copyWith(fontSize: 12)),
+              style: YardType.body.copyWith(fontSize: 12)),
         ],
       ),
     ).animate().fadeIn(delay: 100.ms);

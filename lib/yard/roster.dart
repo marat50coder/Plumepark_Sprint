@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'theme.dart';
+import 'tint.dart';
 
 /// Playable chicken. [skin] is the top-down sprite used in gameplay,
 /// [portrait] is the front-facing sprite used in menus.
@@ -62,11 +62,11 @@ class PowerDef {
 }
 
 const kPowers = <PowerDef>[
-  PowerDef(PowerType.turbo, 0, 'Turbo', 6, AppColors.gold),
-  PowerDef(PowerType.fly, 1, 'Feather Dash', 5, AppColors.cyan),
-  PowerDef(PowerType.magnet, 2, 'Magnet', 7, AppColors.danger),
-  PowerDef(PowerType.shield, 3, 'Shield', 6, AppColors.cyan),
-  PowerDef(PowerType.doubleEgg, 4, 'Double Eggs', 8, AppColors.green),
+  PowerDef(PowerType.turbo, 0, 'Turbo', 6, YardTint.gold),
+  PowerDef(PowerType.fly, 1, 'Feather Dash', 5, YardTint.cyan),
+  PowerDef(PowerType.magnet, 2, 'Magnet', 7, YardTint.danger),
+  PowerDef(PowerType.shield, 3, 'Shield', 6, YardTint.cyan),
+  PowerDef(PowerType.doubleEgg, 4, 'Double Eggs', 8, YardTint.green),
 ];
 
 /// Pursuers. [sprite] index in sprites/enemies. [speed] px/sec base.

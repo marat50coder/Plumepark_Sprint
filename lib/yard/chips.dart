@@ -1,16 +1,16 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
-import 'audio.dart';
-import 'theme.dart';
+import 'chirps.dart';
+import 'tint.dart';
 
 /// Frosted glass card used for panels across the UI.
-class GlassPanel extends StatelessWidget {
+class FrostCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
   final double radius;
   final double opacity;
   final Color? tint;
-  const GlassPanel({
+  const FrostCard({
     super.key,
     required this.child,
     this.padding = const EdgeInsets.all(16),
@@ -32,7 +32,7 @@ class GlassPanel extends StatelessWidget {
             borderRadius: BorderRadius.circular(radius),
             border: Border.all(color: Colors.white.withValues(alpha: 0.6), width: 1.4),
             boxShadow: const [
-              BoxShadow(color: AppColors.shadow, blurRadius: 24, offset: Offset(0, 10)),
+              BoxShadow(color: YardTint.shadow, blurRadius: 24, offset: Offset(0, 10)),
             ],
           ),
           child: child,
@@ -43,7 +43,7 @@ class GlassPanel extends StatelessWidget {
 }
 
 /// Chunky tactile primary button with press animation + click sound.
-class SquishButton extends StatefulWidget {
+class PressPill extends StatefulWidget {
   final Widget child;
   final VoidCallback onTap;
   final List<Color> colors;
@@ -51,11 +51,11 @@ class SquishButton extends StatefulWidget {
   final double radius;
   final bool enabled;
   final bool pattern;
-  const SquishButton({
+  const PressPill({
     super.key,
     required this.child,
     required this.onTap,
-    this.colors = const [AppColors.gold, AppColors.goldDeep],
+    this.colors = const [YardTint.gold, YardTint.goldDeep],
     this.padding = const EdgeInsets.symmetric(horizontal: 26, vertical: 14),
     this.radius = 22,
     this.enabled = true,
@@ -63,10 +63,10 @@ class SquishButton extends StatefulWidget {
   });
 
   @override
-  State<SquishButton> createState() => _SquishButtonState();
+  State<PressPill> createState() => _PressPillState();
 }
 
-class _SquishButtonState extends State<SquishButton> {
+class _PressPillState extends State<PressPill> {
   bool _down = false;
 
   @override
@@ -78,7 +78,7 @@ class _SquishButtonState extends State<SquishButton> {
       onTapUp: enabled
           ? (_) {
               setState(() => _down = false);
-              Audio.instance.play(Sfx.click, volume: 0.7);
+              Chirps.shared.play(Chirp.click, volume: 0.7);
               widget.onTap();
             }
           : null,
@@ -109,7 +109,7 @@ class _SquishButtonState extends State<SquishButton> {
                 children: [
                   if (widget.pattern)
                     Positioned.fill(
-                      child: CustomPaint(painter: _ChickenPattern()),
+                      child: CustomPaint(painter: _HenMotif()),
                     ),
                   Padding(
                     padding: widget.padding,
@@ -137,22 +137,22 @@ class _SquishButtonState extends State<SquishButton> {
 }
 
 /// Small circular icon button (back, settings, close).
-class CircleIconButton extends StatelessWidget {
+class RoundGlyph extends StatelessWidget {
   final IconData icon;
   final VoidCallback onTap;
   final Color color;
   final double size;
-  const CircleIconButton({
+  const RoundGlyph({
     super.key,
     required this.icon,
     required this.onTap,
-    this.color = AppColors.ink,
+    this.color = YardTint.ink,
     this.size = 46,
   });
 
   @override
   Widget build(BuildContext context) {
-    return SquishButton(
+    return PressPill(
       onTap: onTap,
       colors: const [Colors.white, Color(0xFFF3ECDD)],
       padding: EdgeInsets.zero,
@@ -168,13 +168,13 @@ class CircleIconButton extends StatelessWidget {
 }
 
 /// Coin balance pill with icon.
-class CoinBadge extends StatelessWidget {
+class SeedChip extends StatelessWidget {
   final int amount;
-  const CoinBadge({super.key, required this.amount});
+  const SeedChip({super.key, required this.amount});
 
   @override
   Widget build(BuildContext context) {
-    return GlassPanel(
+    return FrostCard(
       radius: 22,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       child: Row(
@@ -185,7 +185,7 @@ class CoinBadge extends StatelessWidget {
             height: 22,
             decoration: const BoxDecoration(
               shape: BoxShape.circle,
-              gradient: LinearGradient(colors: [Color(0xFFFFD84D), AppColors.goldDeep]),
+              gradient: LinearGradient(colors: [Color(0xFFFFD84D), YardTint.goldDeep]),
             ),
             child: const Icon(Icons.eco, size: 14, color: Colors.white),
           ),
@@ -195,7 +195,7 @@ class CoinBadge extends StatelessWidget {
                 fontFamily: 'Baloo2',
                 fontWeight: FontWeight.w700,
                 fontSize: 17,
-                color: AppColors.ink,
+                color: YardTint.ink,
               )),
         ],
       ),
@@ -205,12 +205,12 @@ class CoinBadge extends StatelessWidget {
 
 /// Shared page scaffold: warm gradient background, a header with a back
 /// button + title (+ optional trailing widget), and a body area.
-class InfoScaffold extends StatelessWidget {
+class HallFrame extends StatelessWidget {
   final String title;
   final IconData icon;
   final Widget body;
   final Widget? trailing;
-  const InfoScaffold({
+  const HallFrame({
     super.key,
     required this.title,
     required this.icon,
@@ -222,7 +222,7 @@ class InfoScaffold extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       body: Container(
-        decoration: const BoxDecoration(gradient: kAppBackground),
+        decoration: const BoxDecoration(gradient: kYardWash),
         child: SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(18, 12, 18, 14),
@@ -231,12 +231,12 @@ class InfoScaffold extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    CircleIconButton(
+                    RoundGlyph(
                       icon: Icons.arrow_back_rounded,
                       onTap: () => Navigator.of(context).pop(),
                     ),
                     const SizedBox(width: 14),
-                    Icon(icon, color: AppColors.gold, size: 26),
+                    Icon(icon, color: YardTint.gold, size: 26),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -245,7 +245,7 @@ class InfoScaffold extends StatelessWidget {
                           fontFamily: 'Baloo2',
                           fontWeight: FontWeight.w700,
                           fontSize: 24,
-                          color: AppColors.ink,
+                          color: YardTint.ink,
                         ),
                       ),
                     ),
@@ -264,10 +264,10 @@ class InfoScaffold extends StatelessWidget {
 }
 
 /// A titled progress bar used by achievements / daily tasks.
-class ProgressRow extends StatelessWidget {
+class MeterRow extends StatelessWidget {
   final double value; // 0..1
   final Color color;
-  const ProgressRow({super.key, required this.value, this.color = AppColors.green});
+  const MeterRow({super.key, required this.value, this.color = YardTint.green});
 
   @override
   Widget build(BuildContext context) {
@@ -276,7 +276,7 @@ class ProgressRow extends StatelessWidget {
       child: LinearProgressIndicator(
         value: value.clamp(0.0, 1.0),
         minHeight: 8,
-        backgroundColor: AppColors.inkSoft.withValues(alpha: 0.18),
+        backgroundColor: YardTint.inkSoft.withValues(alpha: 0.18),
         valueColor: AlwaysStoppedAnimation(color),
       ),
     );
@@ -284,12 +284,12 @@ class ProgressRow extends StatelessWidget {
 }
 
 /// Raw sprite renderer for a decoded [ui.Image] using RawImage.
-class SpriteImage extends StatelessWidget {
+class AtlasBlit extends StatelessWidget {
   final dynamic image; // ui.Image
   final double? width;
   final double? height;
   final BoxFit fit;
-  const SpriteImage(this.image,
+  const AtlasBlit(this.image,
       {super.key, this.width, this.height, this.fit = BoxFit.contain});
 
   @override
@@ -300,7 +300,7 @@ class SpriteImage extends StatelessWidget {
 
 /// Subtle chicken-themed motif (eggs + little footprints) tiled across the
 /// inside of colored buttons to give the UI extra character behind the text.
-class _ChickenPattern extends CustomPainter {
+class _HenMotif extends CustomPainter {
   static final Paint _p = Paint()..color = Colors.white.withValues(alpha: 0.09);
 
   @override

@@ -2,16 +2,16 @@ import 'dart:math';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
-import '../core/assets.dart';
-import '../core/game_data.dart';
-import 'engine.dart';
+import '../yard/sprites.dart';
+import '../yard/roster.dart';
+import 'loop.dart';
 
-class GamePainter extends CustomPainter {
-  final GameEngine engine;
+class LaneBrush extends CustomPainter {
+  final LaneLoop engine;
   final ui.Image background;
-  final AssetBank bank;
+  final SpriteCache bank;
 
-  GamePainter(this.engine, this.background, this.bank, {super.repaint});
+  LaneBrush(this.engine, this.background, this.bank, {super.repaint});
 
   // World->screen zoom. <1 shows more of the world so gameplay reads better.
   static const double _zoom = 0.82;
@@ -46,7 +46,7 @@ class GamePainter extends CustomPainter {
     // Faint pickup radius when magnet is active.
     if (engine.activePowers.containsKey(PowerType.magnet)) {
       final paint = Paint()
-        ..color = AppColorsRef.danger.withValues(alpha: 0.10)
+        ..color = YardTintRef.danger.withValues(alpha: 0.10)
         ..style = PaintingStyle.fill;
       canvas.drawCircle(center, engine.pickupRadius, paint);
     }
@@ -83,7 +83,7 @@ class GamePainter extends CustomPainter {
     // Player with shield / trail.
     final pp = center;
     if (engine.activePowers.containsKey(PowerType.shield)) {
-      _glow(canvas, pp, 44, AppColorsRef.cyan, strength: 0.5);
+      _glow(canvas, pp, 44, YardTintRef.cyan, strength: 0.5);
     }
     _shadow(canvas, pp + const Offset(0, 20), 24);
     final bounce = sin(engine.runFrame) * 2.5;
@@ -91,7 +91,7 @@ class GamePainter extends CustomPainter {
         rotation: engine.playerAngle);
 
     // Particles.
-    for (final part in engine.particles) {
+    for (final part in engine.specks) {
       final p = toScreen(part.pos);
       final t = (part.life / part.maxLife).clamp(0.0, 1.0);
       if (part.text != null) {
@@ -200,11 +200,11 @@ class GamePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant GamePainter oldDelegate) => true;
+  bool shouldRepaint(covariant LaneBrush oldDelegate) => true;
 }
 
 /// Local color refs to avoid importing theme into the painter.
-class AppColorsRef {
+class YardTintRef {
   static const danger = Color(0xFFE0552B);
   static const cyan = Color(0xFF35B7C7);
 }

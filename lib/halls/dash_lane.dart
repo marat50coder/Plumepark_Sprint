@@ -2,34 +2,34 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
-import '../core/assets.dart';
-import '../core/audio.dart';
-import '../core/game_data.dart';
-import '../core/storage.dart';
-import '../core/theme.dart';
-import '../core/widgets.dart';
-import '../game/engine.dart';
-import '../game/painter.dart';
+import '../yard/sprites.dart';
+import '../yard/chirps.dart';
+import '../yard/roster.dart';
+import '../yard/coop_book.dart';
+import '../yard/tint.dart';
+import '../yard/chips.dart';
+import '../lane/loop.dart';
+import '../lane/brush.dart';
 
-class GameScreen extends StatefulWidget {
-  const GameScreen({super.key});
+class DashLane extends StatefulWidget {
+  const DashLane({super.key});
 
   @override
-  State<GameScreen> createState() => _GameScreenState();
+  State<DashLane> createState() => _DashLaneState();
 }
 
-class _GameScreenState extends State<GameScreen>
+class _DashLaneState extends State<DashLane>
     with SingleTickerProviderStateMixin {
-  final store = GameStore.instance;
-  final bank = AssetBank.instance;
+  final store = CoopBook.shared;
+  final bank = SpriteCache.shared;
 
-  late GameEngine engine;
+  late LaneLoop engine;
   ui.Image? _bg;
   late final Ticker _ticker;
   final ValueNotifier<int> _frame = ValueNotifier(0); // drives the canvas
   final ValueNotifier<int> _hudTick = ValueNotifier(0); // throttled HUD updates
   final ValueNotifier<bool> _hintOn = ValueNotifier(true);
-  final ValueNotifier<GameState> _uiState = ValueNotifier(GameState.running);
+  final ValueNotifier<LanePhase> _uiState = ValueNotifier(LanePhase.live);
 
   Duration _last = Duration.zero;
   int _lastHudMs = 0;
@@ -45,8 +45,8 @@ class _GameScreenState extends State<GameScreen>
   @override
   void initState() {
     super.initState();
-    engine = GameEngine(chicken: kChickens[store.selectedChicken])
-      ..onEvent = _onEvent;
+    engine = LaneLoop(chicken: kChickens[store.selectedChicken])
+      ..onCue = _onCue;
     _loadBackground();
     _ticker = createTicker(_onTick)..start();
   }
@@ -57,41 +57,30 @@ class _GameScreenState extends State<GameScreen>
     if (mounted) setState(() => _bg = img);
   }
 
-  void _onEvent(String e) {
-    switch (e) {
-      case 'egg':
-        Audio.instance.play(Sfx.egg, volume: 0.7);
-        break;
-      case 'rareEgg':
-        Audio.instance.play(Sfx.rareEgg, volume: 0.85);
-        break;
-      case 'coin':
-        Audio.instance.play(Sfx.coin, volume: 0.5);
-        break;
-      case 'turbo':
-        Audio.instance.play(Sfx.turbo);
-        break;
-      case 'magnet':
-        Audio.instance.play(Sfx.magnet);
-        break;
-      case 'shield':
-        Audio.instance.play(Sfx.shield);
-        break;
-      case 'power':
-        Audio.instance.play(Sfx.power);
-        break;
-      case 'alert':
-        Audio.instance.play(Sfx.alert, volume: 0.6);
-        break;
-      case 'spawn':
-        Audio.instance.play(Sfx.spawn, volume: 0.35);
-        break;
-      case 'defeat':
-        Audio.instance.play(Sfx.defeat);
-        break;
-      case 'record':
-        Audio.instance.play(Sfx.record);
-        break;
+  void _onCue(LaneCue cue) {
+    switch (cue) {
+      case LaneCue.yolk:
+        Chirps.shared.play(Chirp.egg, volume: 0.7);
+      case LaneCue.rareYolk:
+        Chirps.shared.play(Chirp.rareEgg, volume: 0.85);
+      case LaneCue.seed:
+        Chirps.shared.play(Chirp.coin, volume: 0.5);
+      case LaneCue.turbo:
+        Chirps.shared.play(Chirp.turbo);
+      case LaneCue.magnet:
+        Chirps.shared.play(Chirp.magnet);
+      case LaneCue.shield:
+        Chirps.shared.play(Chirp.shield);
+      case LaneCue.amp:
+        Chirps.shared.play(Chirp.power);
+      case LaneCue.alarm:
+        Chirps.shared.play(Chirp.alert, volume: 0.6);
+      case LaneCue.arrive:
+        Chirps.shared.play(Chirp.spawn, volume: 0.35);
+      case LaneCue.fall:
+        Chirps.shared.play(Chirp.defeat);
+      case LaneCue.peak:
+        Chirps.shared.play(Chirp.record);
     }
   }
 
@@ -106,7 +95,7 @@ class _GameScreenState extends State<GameScreen>
     if (dt > 0.05) dt = 0.05; // clamp large frame gaps
     // While paused / game over, freeze the canvas + HUD entirely: no repaint,
     // no continuous full-screen backdrop blur (that was crashing on resume).
-    if (engine.state == GameState.running) {
+    if (engine.state == LanePhase.live) {
       engine.update(dt);
       _frame.value++;
       final ms = elapsed.inMilliseconds;
@@ -132,7 +121,7 @@ class _GameScreenState extends State<GameScreen>
 
   // ---- Input ----
   void _panStart(DragStartDetails d) {
-    if (engine.state != GameState.running) return;
+    if (engine.state != LanePhase.live) return;
     _joyOrigin = d.localPosition;
     _joyKnob.value = d.localPosition;
     _joyOn.value = true;
@@ -155,13 +144,13 @@ class _GameScreenState extends State<GameScreen>
   }
 
   void _restart() {
-    final e = GameEngine(chicken: kChickens[store.selectedChicken])
-      ..onEvent = _onEvent
+    final e = LaneLoop(chicken: kChickens[store.selectedChicken])
+      ..onCue = _onCue
       ..viewport = engine.viewport;
     e.start();
     _hintOn.value = true;
     _joyOn.value = false;
-    _uiState.value = GameState.running;
+    _uiState.value = LanePhase.live;
     setState(() {
       engine = e;
       _last = Duration.zero;
@@ -172,7 +161,7 @@ class _GameScreenState extends State<GameScreen>
   Widget build(BuildContext context) {
     if (_bg == null) {
       return const Scaffold(
-        backgroundColor: AppColors.greenDeep,
+        backgroundColor: YardTint.greenDeep,
         body: Center(child: CircularProgressIndicator(color: Colors.white)),
       );
     }
@@ -189,7 +178,7 @@ class _GameScreenState extends State<GameScreen>
               Positioned.fill(
                 child: RepaintBoundary(
                   child: CustomPaint(
-                    painter: GamePainter(engine, _bg!, bank, repaint: _frame),
+                    painter: LaneBrush(engine, _bg!, bank, repaint: _frame),
                     isComplex: true,
                     willChange: true,
                     size: Size.infinite,
@@ -215,11 +204,11 @@ class _GameScreenState extends State<GameScreen>
                 builder: (_, show, _) =>
                     show ? _hint() : const SizedBox.shrink(),
               ),
-              ValueListenableBuilder<GameState>(
+              ValueListenableBuilder<LanePhase>(
                 valueListenable: _uiState,
                 builder: (_, state, _) {
-                  if (state == GameState.over) return _gameOver();
-                  if (state == GameState.paused) return _paused();
+                  if (state == LanePhase.done) return _gameOver();
+                  if (state == LanePhase.rest) return _paused();
                   return const SizedBox.shrink();
                 },
               ),
@@ -244,21 +233,21 @@ class _GameScreenState extends State<GameScreen>
                   _statChip(Icons.timer_rounded, _fmtTime(engine.time)),
                   const SizedBox(width: 10),
                   _statChip(Icons.star_rounded, '${engine.score}',
-                      color: AppColors.gold),
+                      color: YardTint.gold),
                   const SizedBox(width: 10),
                   _statChip(Icons.egg_rounded, '${engine.eggCount}'),
                   const Spacer(),
                   _statChip(Icons.eco, '${engine.coinsEarned}',
-                      color: AppColors.goldDeep),
+                      color: YardTint.goldDeep),
                   const SizedBox(width: 10),
-                  CircleIconButton(
+                  RoundGlyph(
                     icon: Icons.pause_rounded,
                     size: 44,
                     onTap: () {
-                      engine.state = GameState.paused;
+                      engine.state = LanePhase.rest;
                       engine.setInput(Offset.zero);
                       _joyOn.value = false;
-                      _uiState.value = GameState.paused;
+                      _uiState.value = LanePhase.rest;
                     },
                   ),
                 ],
@@ -308,7 +297,7 @@ class _GameScreenState extends State<GameScreen>
 
   // Lightweight (blur-free) chip; the HUD rebuilds every frame so we avoid
   // BackdropFilter here for performance.
-  Widget _statChip(IconData icon, String text, {Color color = AppColors.ink}) {
+  Widget _statChip(IconData icon, String text, {Color color = YardTint.ink}) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
       decoration: BoxDecoration(
@@ -328,7 +317,7 @@ class _GameScreenState extends State<GameScreen>
                   fontFamily: 'Baloo2',
                   fontWeight: FontWeight.w700,
                   fontSize: 16,
-                  color: AppColors.ink)),
+                  color: YardTint.ink)),
         ],
       ),
     );
@@ -421,22 +410,22 @@ class _GameScreenState extends State<GameScreen>
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            SquishButton(
+            PressPill(
               onTap: () {
                 _last = Duration.zero;
-                engine.state = GameState.running;
-                _uiState.value = GameState.running;
+                engine.state = LanePhase.live;
+                _uiState.value = LanePhase.live;
               },
               child: const Text('Resume'),
             ),
             const SizedBox(width: 14),
-            SquishButton(
+            PressPill(
               colors: const [Colors.white, Color(0xFFF0E8D6)],
               onTap: () => Navigator.of(context).pop(),
               child: const Text('Menu',
                   style: TextStyle(
                       fontFamily: 'Baloo2',
-                      color: AppColors.ink,
+                      color: YardTint.ink,
                       fontWeight: FontWeight.w600)),
             ),
           ],
@@ -450,7 +439,7 @@ class _GameScreenState extends State<GameScreen>
     final isRecord = engine.score >= best && engine.score > 0;
     return _overlay(
       title: isRecord ? 'New Record!' : 'Caught!',
-      titleColor: isRecord ? AppColors.gold : AppColors.danger,
+      titleColor: isRecord ? YardTint.gold : YardTint.danger,
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -465,7 +454,7 @@ class _GameScreenState extends State<GameScreen>
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            SquishButton(
+            PressPill(
               onTap: _restart,
               child: const Row(mainAxisSize: MainAxisSize.min, children: [
                 Icon(Icons.refresh_rounded),
@@ -474,13 +463,13 @@ class _GameScreenState extends State<GameScreen>
               ]),
             ),
             const SizedBox(width: 14),
-            SquishButton(
+            PressPill(
               colors: const [Colors.white, Color(0xFFF0E8D6)],
               onTap: () => Navigator.of(context).pop(),
               child: const Text('Menu',
                   style: TextStyle(
                       fontFamily: 'Baloo2',
-                      color: AppColors.ink,
+                      color: YardTint.ink,
                       fontWeight: FontWeight.w600)),
             ),
           ],
@@ -499,8 +488,8 @@ class _GameScreenState extends State<GameScreen>
                   fontFamily: 'Baloo2',
                   fontWeight: FontWeight.w700,
                   fontSize: 24,
-                  color: AppColors.ink)),
-          Text(label, style: AppText.body.copyWith(fontSize: 13)),
+                  color: YardTint.ink)),
+          Text(label, style: YardType.body.copyWith(fontSize: 13)),
         ],
       ),
     );
@@ -508,7 +497,7 @@ class _GameScreenState extends State<GameScreen>
 
   Widget _overlay({
     required String title,
-    Color titleColor = AppColors.ink,
+    Color titleColor = YardTint.ink,
     required List<Widget> children,
   }) {
     return Positioned.fill(
@@ -519,7 +508,7 @@ class _GameScreenState extends State<GameScreen>
             constraints: const BoxConstraints(maxWidth: 520),
             child: Padding(
               padding: const EdgeInsets.all(20),
-              child: GlassPanel(
+              child: FrostCard(
                 opacity: 0.92,
                 padding: const EdgeInsets.all(26),
                 child: Column(

@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:plumepark_sprint/core/game_data.dart';
+import 'package:coop_dash/yard/roster.dart';
 
 /// Lightweight, deterministic tests that do not start timers or require
 /// platform channels (which are unavailable in the pure test environment).

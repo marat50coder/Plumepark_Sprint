@@ -15,7 +15,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>plumepark_sprint</string>
+	<string>Plumepark Sprint</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -38,9 +38,9 @@
 					<key>UISceneClassName</key>
 					<string>UIWindowScene</string>
 					<key>UISceneConfigurationName</key>
-					<string>flutter</string>
+					<string>CoopDashScene</string>
 					<key>UISceneDelegateClassName</key>
-					<string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
+					<string>$(PRODUCT_MODULE_NAME).YardSceneHost</string>
 					<key>UISceneStoryboardFile</key>
 					<string>Main</string>
 				</dict>
@@ -72,20 +72,11 @@
 	<false/>
 	<key>UIRequiresFullScreen</key>
 	<true/>
-	<key>NSAppTransportSecurity</key>
-	<dict>
-		<key>NSAllowsArbitraryLoadsInWebContent</key>
-		<true/>
-	</dict>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSCameraUsageDescription</key>
-	<string>Plumepark Sprint needs access to your camera so you can take a profile picture.</string>
+	<string>The camera is used when you take a photo for your in-game profile.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Plumepark Sprint needs access to your photos so you can pick a profile picture.</string>
-	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>Plumepark Sprint may save the profile picture you take back to your photo library.</string>
-	<key>NSUserTrackingUsageDescription</key>
-	<string>This lets us understand how players find and enjoy Plumepark Sprint so we can improve the game.</string>
+	<string>Photo library access is used when you choose a picture for your in-game profile.</string>
 </dict>
 </plist>

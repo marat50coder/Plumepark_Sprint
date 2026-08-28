@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
-import '../core/game_data.dart';
-import '../core/meta.dart';
-import '../core/storage.dart';
-import '../core/theme.dart';
-import '../core/widgets.dart';
+import '../yard/roster.dart';
+import '../yard/honors.dart';
+import '../yard/coop_book.dart';
+import '../yard/tint.dart';
+import '../yard/chips.dart';
 
-class StatisticsScreen extends StatelessWidget {
-  const StatisticsScreen({super.key});
+class LedgerHall extends StatelessWidget {
+  const LedgerHall({super.key});
 
   String _time(int s) {
     final h = s ~/ 3600;
@@ -21,24 +21,24 @@ class StatisticsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final s = GameStore.instance;
+    final s = CoopBook.shared;
     final unlockedAch = kAchievements.where(isAchievementUnlocked).length;
     final items = <(IconData, String, String, Color)>[
-      (Icons.star_rounded, 'Best Score', '${s.highScore}', AppColors.gold),
-      (Icons.timer_rounded, 'Best Survival', _time(s.bestTime), AppColors.cyan),
-      (Icons.directions_run_rounded, 'Total Runs', '${s.totalRuns}', AppColors.green),
-      (Icons.schedule_rounded, 'Time Played', _time(s.totalPlayTime), AppColors.purple),
-      (Icons.egg_rounded, 'Eggs Collected', '${s.totalEggs}', AppColors.goldDeep),
-      (Icons.diamond_rounded, 'Rare Eggs', '${s.rareEggs}', AppColors.cyan),
-      (Icons.eco, 'Coins Earned', '${s.lifetimeCoins}', AppColors.gold),
-      (Icons.bolt_rounded, 'Amplifiers Used', '${s.powerupsUsed}', AppColors.danger),
-      (Icons.pets_rounded, 'Chickens', '${s.unlockedChickens.length}/${kChickens.length}', AppColors.green),
-      (Icons.map_rounded, 'Locations', '${s.unlockedLocations.length}/${kLocations.length}', AppColors.purple),
-      (Icons.emoji_events_rounded, 'Achievements', '$unlockedAch/${kAchievements.length}', AppColors.gold),
-      (Icons.account_balance_wallet_rounded, 'Coins Balance', '${s.coins}', AppColors.goldDeep),
+      (Icons.star_rounded, 'Best Score', '${s.highScore}', YardTint.gold),
+      (Icons.timer_rounded, 'Best Survival', _time(s.bestTime), YardTint.cyan),
+      (Icons.directions_run_rounded, 'Total Runs', '${s.totalRuns}', YardTint.green),
+      (Icons.schedule_rounded, 'Time Played', _time(s.totalPlayTime), YardTint.purple),
+      (Icons.egg_rounded, 'Eggs Collected', '${s.totalEggs}', YardTint.goldDeep),
+      (Icons.diamond_rounded, 'Rare Eggs', '${s.rareEggs}', YardTint.cyan),
+      (Icons.eco, 'Coins Earned', '${s.lifetimeCoins}', YardTint.gold),
+      (Icons.bolt_rounded, 'Amplifiers Used', '${s.powerupsUsed}', YardTint.danger),
+      (Icons.pets_rounded, 'Chickens', '${s.unlockedChickens.length}/${kChickens.length}', YardTint.green),
+      (Icons.map_rounded, 'Locations', '${s.unlockedLocations.length}/${kLocations.length}', YardTint.purple),
+      (Icons.emoji_events_rounded, 'Achievements', '$unlockedAch/${kAchievements.length}', YardTint.gold),
+      (Icons.account_balance_wallet_rounded, 'Coins Balance', '${s.coins}', YardTint.goldDeep),
     ];
 
-    return InfoScaffold(
+    return HallFrame(
       title: 'Statistics',
       icon: Icons.bar_chart_rounded,
       body: GridView.builder(
@@ -51,7 +51,7 @@ class StatisticsScreen extends StatelessWidget {
         itemCount: items.length,
         itemBuilder: (context, i) {
           final it = items[i];
-          return GlassPanel(
+          return FrostCard(
             padding: const EdgeInsets.all(14),
             child: Row(
               children: [
@@ -77,11 +77,11 @@ class StatisticsScreen extends StatelessWidget {
                               fontFamily: 'Baloo2',
                               fontWeight: FontWeight.w700,
                               fontSize: 20,
-                              color: AppColors.ink)),
+                              color: YardTint.ink)),
                       Text(it.$2,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: AppText.body.copyWith(fontSize: 12)),
+                          style: YardType.body.copyWith(fontSize: 12)),
                     ],
                   ),
                 ),

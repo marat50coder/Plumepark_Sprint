@@ -3,16 +3,16 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
-import '../core/audio.dart';
-import '../core/storage.dart';
-import '../core/theme.dart';
-import '../core/widgets.dart';
+import '../yard/chirps.dart';
+import '../yard/coop_book.dart';
+import '../yard/tint.dart';
+import '../yard/chips.dart';
 
 /// Welcome-bonus popup shown once per calendar day on the main menu. The
 /// player advances along a fixed 7-day cycle: coming back tomorrow moves the
 /// marker forward, skipping a day resets it to day 1.
-class DailyBonusDialog extends StatefulWidget {
-  const DailyBonusDialog({super.key});
+class WelcomeGift extends StatefulWidget {
+  const WelcomeGift({super.key});
 
   /// Convenience opener — awaits the pop and returns the awarded coins (or 0
   /// if the player dismissed the dialog without claiming).
@@ -23,7 +23,7 @@ class DailyBonusDialog extends StatefulWidget {
       barrierDismissible: true,
       barrierColor: Colors.black.withValues(alpha: 0.55),
       transitionDuration: const Duration(milliseconds: 260),
-      pageBuilder: (_, _, _) => const DailyBonusDialog(),
+      pageBuilder: (_, _, _) => const WelcomeGift(),
       transitionBuilder: (_, animation, _, child) {
         final curved = CurvedAnimation(
           parent: animation,
@@ -40,11 +40,11 @@ class DailyBonusDialog extends StatefulWidget {
   }
 
   @override
-  State<DailyBonusDialog> createState() => _DailyBonusDialogState();
+  State<WelcomeGift> createState() => _WelcomeGiftState();
 }
 
-class _DailyBonusDialogState extends State<DailyBonusDialog> {
-  final store = GameStore.instance;
+class _WelcomeGiftState extends State<WelcomeGift> {
+  final store = CoopBook.shared;
   bool _claimed = false;
   int _awarded = 0;
 
@@ -60,7 +60,7 @@ class _DailyBonusDialogState extends State<DailyBonusDialog> {
       _claimed = true;
       _awarded = reward;
     });
-    Audio.instance.play(Sfx.mission);
+    Chirps.shared.play(Chirp.mission);
     // Hold long enough for the confetti burst to peak and fade.
     await Future<void>.delayed(const Duration(milliseconds: 1400));
     if (mounted) Navigator.of(context).pop(reward);
@@ -69,7 +69,7 @@ class _DailyBonusDialogState extends State<DailyBonusDialog> {
   @override
   Widget build(BuildContext context) {
     final currentDay = store.nextStreakDay;
-    final rewards = GameStore.kStreakRewards;
+    final rewards = CoopBook.kStreakRewards;
     final media = MediaQuery.of(context);
     final landscape = media.orientation == Orientation.landscape;
     // Kill iOS safe-area padding inside the dialog (it would push the
@@ -95,7 +95,7 @@ class _DailyBonusDialogState extends State<DailyBonusDialog> {
               child: Stack(
                 clipBehavior: Clip.none,
                 children: <Widget>[
-                  GlassPanel(
+                  FrostCard(
                     padding: EdgeInsets.fromLTRB(
                       landscape ? 20 : 22,
                       landscape ? 14 : 22,
@@ -153,7 +153,7 @@ class _DailyBonusDialogState extends State<DailyBonusDialog> {
           decoration: const BoxDecoration(
             shape: BoxShape.circle,
             gradient: LinearGradient(
-              colors: <Color>[Color(0xFFFFD84D), AppColors.goldDeep],
+              colors: <Color>[Color(0xFFFFD84D), YardTint.goldDeep],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
@@ -178,7 +178,7 @@ class _DailyBonusDialogState extends State<DailyBonusDialog> {
         SizedBox(height: landscape ? 6 : 10),
         Text(
           _claimed ? 'Nice!' : 'Daily Bonus',
-          style: AppText.heading.copyWith(fontSize: titleSize),
+          style: YardType.heading.copyWith(fontSize: titleSize),
         ),
         const SizedBox(height: 4),
         Text(
@@ -186,7 +186,7 @@ class _DailyBonusDialogState extends State<DailyBonusDialog> {
               ? 'Come back tomorrow for a bigger reward.'
               : 'Return every day — the streak grows richer.',
           textAlign: TextAlign.center,
-          style: AppText.body.copyWith(fontSize: 13, color: AppColors.inkSoft),
+          style: YardType.body.copyWith(fontSize: 13, color: YardTint.inkSoft),
         ),
       ],
     );
@@ -196,11 +196,11 @@ class _DailyBonusDialogState extends State<DailyBonusDialog> {
     if (_claimed) {
       return _AwardedBanner(coins: _awarded);
     }
-    return SquishButton(
+    return PressPill(
       onTap: _handleClaim,
       padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 14),
       radius: 26,
-      colors: const <Color>[Color(0xFF9BE07A), AppColors.greenDeep],
+      colors: const <Color>[Color(0xFF9BE07A), YardTint.greenDeep],
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
@@ -347,7 +347,7 @@ class _StreakSlot extends StatelessWidget {
         return const Icon(
           Icons.check_circle_rounded,
           size: 20,
-          color: AppColors.greenDeep,
+          color: YardTint.greenDeep,
         );
       case _SlotState.today:
       case _SlotState.future:
@@ -358,7 +358,7 @@ class _StreakSlot extends StatelessWidget {
             shape: BoxShape.circle,
             gradient: LinearGradient(
               colors: state == _SlotState.today
-                  ? const <Color>[Color(0xFFFFD84D), AppColors.goldDeep]
+                  ? const <Color>[Color(0xFFFFD84D), YardTint.goldDeep]
                   : <Color>[Colors.white.withValues(alpha: 0.7),
                              const Color(0xFFE9DFC8)],
             ),
@@ -368,7 +368,7 @@ class _StreakSlot extends StatelessWidget {
             size: 12,
             color: state == _SlotState.today
                 ? Colors.white
-                : AppColors.inkSoft.withValues(alpha: 0.7),
+                : YardTint.inkSoft.withValues(alpha: 0.7),
           ),
         );
     }
@@ -403,9 +403,9 @@ class _StreakSlot extends StatelessWidget {
   Color _border() {
     switch (state) {
       case _SlotState.past:
-        return AppColors.greenDeep.withValues(alpha: 0.35);
+        return YardTint.greenDeep.withValues(alpha: 0.35);
       case _SlotState.today:
-        return AppColors.goldDeep;
+        return YardTint.goldDeep;
       case _SlotState.future:
         return Colors.white.withValues(alpha: 0.7);
     }
@@ -413,18 +413,18 @@ class _StreakSlot extends StatelessWidget {
 
   Color _titleInk() {
     return state == _SlotState.future
-        ? AppColors.inkSoft.withValues(alpha: 0.75)
-        : AppColors.ink;
+        ? YardTint.inkSoft.withValues(alpha: 0.75)
+        : YardTint.ink;
   }
 
   Color _valueInk() {
     switch (state) {
       case _SlotState.past:
-        return AppColors.greenDeep;
+        return YardTint.greenDeep;
       case _SlotState.today:
-        return AppColors.goldDeep;
+        return YardTint.goldDeep;
       case _SlotState.future:
-        return AppColors.inkSoft;
+        return YardTint.inkSoft;
     }
   }
 }
@@ -441,7 +441,7 @@ class _AwardedBanner extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
         gradient: const LinearGradient(
-          colors: <Color>[Color(0xFF9BE07A), AppColors.greenDeep],
+          colors: <Color>[Color(0xFF9BE07A), YardTint.greenDeep],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
@@ -501,9 +501,9 @@ class _ConfettiBurstState extends State<_ConfettiBurst>
   static const List<Color> _palette = <Color>[
     Color(0xFFF5A623), // gold
     Color(0xFFFFD84D), // light gold
-    AppColors.green,
+    YardTint.green,
     Color(0xFF9BE07A), // light green
-    AppColors.cyan,
+    YardTint.cyan,
     Color(0xFFE0552B), // coral
     Colors.white,
   ];

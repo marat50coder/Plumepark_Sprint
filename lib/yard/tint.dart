@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 /// Central palette for the minimalist warm garden theme.
-class AppColors {
+class YardTint {
   static const gold = Color(0xFFF5A623);
   static const goldDeep = Color(0xFFE8890B);
   static const green = Color(0xFF7CB342);
@@ -22,45 +22,47 @@ class AppColors {
 }
 
 /// Backdrop gradient used across menu / shop screens.
-const kAppBackground = LinearGradient(
+const kYardWash = LinearGradient(
   begin: Alignment.topCenter,
   end: Alignment.bottomCenter,
-  colors: [AppColors.skyTop, AppColors.skyBottom],
+  colors: [YardTint.skyTop, YardTint.skyBottom],
 );
 
-class AppText {
+class YardType {
   static const display = TextStyle(
     fontFamily: 'Baloo2',
     fontWeight: FontWeight.w700,
-    color: AppColors.ink,
+    color: YardTint.ink,
     letterSpacing: 0.2,
   );
   static const heading = TextStyle(
     fontFamily: 'Baloo2',
     fontWeight: FontWeight.w600,
-    color: AppColors.ink,
+    color: YardTint.ink,
   );
   static const body = TextStyle(
     fontFamily: 'Quicksand',
     fontWeight: FontWeight.w600,
-    color: AppColors.inkSoft,
+    color: YardTint.inkSoft,
   );
 }
 
-ThemeData buildTheme() {
+ThemeData weaveYardTheme() {
   return ThemeData(
     useMaterial3: true,
-    scaffoldBackgroundColor: AppColors.cream,
+    scaffoldBackgroundColor: YardTint.cream,
     colorScheme: ColorScheme.fromSeed(
-      seedColor: AppColors.gold,
-      primary: AppColors.gold,
-      secondary: AppColors.green,
-      surface: AppColors.cream,
+      seedColor: YardTint.gold,
+      primary: YardTint.gold,
+      secondary: YardTint.green,
+      surface: YardTint.cream,
     ),
     fontFamily: 'Quicksand',
+    splashFactory: InkRipple.splashFactory,
+    visualDensity: VisualDensity.standard,
     textTheme: const TextTheme().apply(
-      bodyColor: AppColors.ink,
-      displayColor: AppColors.ink,
+      bodyColor: YardTint.ink,
+      displayColor: YardTint.ink,
     ),
   );
 }

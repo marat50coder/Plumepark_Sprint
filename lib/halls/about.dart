@@ -1,29 +1,30 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
-import '../core/theme.dart';
-import '../core/widgets.dart';
-import 'webview_screen.dart';
+import '../yard/tint.dart';
+import '../yard/chips.dart';
+import '../yard/honors.dart';
+import '../folio/page.dart';
 
-class AboutScreen extends StatelessWidget {
-  const AboutScreen({super.key});
+class AboutHall extends StatelessWidget {
+  const AboutHall({super.key});
 
   void _doc(BuildContext c, String title, String url, String asset) {
     Navigator.of(c).push(MaterialPageRoute(
-      builder: (_) => WebViewScreen(title: title, url: url, offlineAsset: asset),
+      builder: (_) => FolioPage(title: title, url: url, offlineAsset: asset),
     ));
   }
 
   @override
   Widget build(BuildContext context) {
-    return InfoScaffold(
+    return HallFrame(
       title: 'About',
       icon: Icons.info_rounded,
       body: SingleChildScrollView(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            GlassPanel(
+            FrostCard(
               padding: const EdgeInsets.all(22),
               child: Column(
                 children: [
@@ -40,13 +41,13 @@ class AboutScreen extends StatelessWidget {
                     'of pursuers. Unlock chickens, locations and upgrades — '
                     'and chase your best score.',
                     textAlign: TextAlign.center,
-                    style: AppText.body.copyWith(fontSize: 14, height: 1.4),
+                    style: YardType.body.copyWith(fontSize: 14, height: 1.4),
                   ),
                   const SizedBox(height: 14),
-                  Text('Plumepark Sprint  •  Version 1.0.0',
-                      style: AppText.heading.copyWith(fontSize: 15)),
+                  Text('Plumepark Sprint  •  Version $kShipMark',
+                      style: YardType.heading.copyWith(fontSize: 15)),
                   Text('Works fully offline',
-                      style: AppText.body.copyWith(fontSize: 12)),
+                      style: YardType.body.copyWith(fontSize: 12)),
                 ],
               ),
             ).animate().fadeIn().scale(begin: const Offset(0.95, 0.95)),
@@ -54,7 +55,7 @@ class AboutScreen extends StatelessWidget {
             Row(
               children: [
                 Expanded(
-                  child: SquishButton(
+                  child: PressPill(
                     colors: const [Colors.white, Color(0xFFF0E8D6)],
                     onTap: () => _doc(
                       context,
@@ -65,13 +66,13 @@ class AboutScreen extends StatelessWidget {
                     child: const Text('Privacy Policy',
                         style: TextStyle(
                             fontFamily: 'Baloo2',
-                            color: AppColors.ink,
+                            color: YardTint.ink,
                             fontWeight: FontWeight.w600)),
                   ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: SquishButton(
+                  child: PressPill(
                     colors: const [Colors.white, Color(0xFFF0E8D6)],
                     onTap: () => _doc(
                       context,
@@ -82,7 +83,7 @@ class AboutScreen extends StatelessWidget {
                     child: const Text('Support',
                         style: TextStyle(
                             fontFamily: 'Baloo2',
-                            color: AppColors.ink,
+                            color: YardTint.ink,
                             fontWeight: FontWeight.w600)),
                   ),
                 ),

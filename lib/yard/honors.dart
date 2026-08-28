@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
-import 'storage.dart';
+import 'coop_book.dart';
+
+const kShipMark = '1.0.2';
 
 /// ---------------- Achievements ----------------
 class AchievementDef {
@@ -14,7 +16,7 @@ class AchievementDef {
 }
 
 int metricValue(String metric) {
-  final s = GameStore.instance;
+  final s = CoopBook.shared;
   switch (metric) {
     case 'runs':
       return s.totalRuns;
@@ -105,17 +107,18 @@ const _dailyPool = <DailyTaskDef>[
 
 /// Returns today's 3 active tasks, chosen deterministically from the day seed.
 List<DailyTaskDef> activeDailyTasks() {
-  final seed = GameStore.instance.daySeed;
+  final seed = CoopBook.shared.daySeed;
   final pool = List<DailyTaskDef>.from(_dailyPool);
-  // Simple deterministic shuffle by seed.
-  final indices = List<int>.generate(pool.length, (i) => i);
-  int s = seed;
-  for (int i = indices.length - 1; i > 0; i--) {
-    s = (s * 1103515245 + 12345) & 0x7fffffff;
-    final j = s % (i + 1);
-    final tmp = indices[i];
-    indices[i] = indices[j];
-    indices[j] = tmp;
+  final order = List<int>.generate(pool.length, (i) => i);
+  var cursor = seed;
+  var tail = order.length - 1;
+  while (tail > 0) {
+    cursor = (cursor * 1103515245 + 12345) & 0x7fffffff;
+    final pick = cursor % (tail + 1);
+    final swap = order[tail];
+    order[tail] = order[pick];
+    order[pick] = swap;
+    tail--;
   }
-  return [for (int k = 0; k < 3; k++) pool[indices[k]]];
+  return <DailyTaskDef>[pool[order[0]], pool[order[1]], pool[order[2]]];
 }

@@ -6,22 +6,23 @@ import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 
-import '../core/audio.dart';
-import '../core/storage.dart';
-import '../core/theme.dart';
-import '../core/widgets.dart';
-import 'about_screen.dart';
-import 'webview_screen.dart';
+import '../yard/chirps.dart';
+import '../yard/coop_book.dart';
+import '../yard/honors.dart';
+import '../yard/tint.dart';
+import '../yard/chips.dart';
+import 'about.dart';
+import '../folio/page.dart';
 
-class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key});
+class NestDesk extends StatefulWidget {
+  const NestDesk({super.key});
 
   @override
-  State<SettingsScreen> createState() => _SettingsScreenState();
+  State<NestDesk> createState() => _NestDeskState();
 }
 
-class _SettingsScreenState extends State<SettingsScreen> {
-  final store = GameStore.instance;
+class _NestDeskState extends State<NestDesk> {
+  final store = CoopBook.shared;
   final ImagePicker _picker = ImagePicker();
 
   // Bumped every time the avatar file changes so FileImage evicts its cache
@@ -32,7 +33,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return InfoScaffold(
+    return HallFrame(
       title: 'Settings',
       icon: Icons.settings_rounded,
       body: SingleChildScrollView(
@@ -41,13 +42,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
           children: [
             _profileCard(),
             const SizedBox(height: 14),
-            GlassPanel(
+            FrostCard(
               padding: const EdgeInsets.all(8),
               child: Column(
                 children: [
                   _toggle('Sound Effects', Icons.volume_up_rounded, store.soundOn, (v) {
                     setState(() => store.soundOn = v);
-                    if (v) Audio.instance.play(Sfx.click);
+                    if (v) Chirps.shared.play(Chirp.click);
                   }),
                   _divider(),
                   _toggle('Music', Icons.music_note_rounded, store.musicOn,
@@ -59,7 +60,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
             const SizedBox(height: 14),
-            GlassPanel(
+            FrostCard(
               padding: const EdgeInsets.all(8),
               child: Column(
                 children: [
@@ -75,14 +76,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   _divider(),
                   _link('About', Icons.info_rounded, () {
                     Navigator.of(context).push(MaterialPageRoute(
-                        builder: (_) => const AboutScreen()));
+                        builder: (_) => const AboutHall()));
                   }),
                 ],
               ),
             ),
             const SizedBox(height: 14),
-            SquishButton(
-              colors: const [AppColors.danger, Color(0xFFB23E1C)],
+            PressPill(
+              colors: const [YardTint.danger, Color(0xFFB23E1C)],
               padding: const EdgeInsets.symmetric(vertical: 16),
               onTap: _confirmReset,
               child: const Row(
@@ -96,8 +97,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             const SizedBox(height: 14),
             Center(
-              child: Text('Plumepark Sprint  •  v1.0.0',
-                  style: AppText.body.copyWith(fontSize: 13)),
+              child: Text('Plumepark Sprint  •  v$kShipMark',
+                  style: YardType.body.copyWith(fontSize: 13)),
             ),
           ],
         ),
@@ -114,7 +115,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         File(store.avatarPath).existsSync();
     final nick = store.nickname.isEmpty ? 'Player' : store.nickname;
 
-    return GlassPanel(
+    return FrostCard(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       child: Row(
         children: [
@@ -127,12 +128,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 Row(
                   children: [
                     const Icon(Icons.person_rounded,
-                        size: 16, color: AppColors.gold),
+                        size: 16, color: YardTint.gold),
                     const SizedBox(width: 6),
                     Text('Profile',
-                        style: AppText.body.copyWith(
+                        style: YardType.body.copyWith(
                           fontSize: 12,
-                          color: AppColors.inkSoft,
+                          color: YardTint.inkSoft,
                           fontWeight: FontWeight.w700,
                         )),
                   ],
@@ -146,7 +147,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     fontFamily: 'Baloo2',
                     fontWeight: FontWeight.w700,
                     fontSize: 22,
-                    color: AppColors.ink,
+                    color: YardTint.ink,
                   ),
                 ),
                 const SizedBox(height: 6),
@@ -188,11 +189,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
               gradient: const LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [Color(0xFFFFE38A), AppColors.goldDeep],
+                colors: [Color(0xFFFFE38A), YardTint.goldDeep],
               ),
               boxShadow: const [
                 BoxShadow(
-                    color: AppColors.shadow,
+                    color: YardTint.shadow,
                     blurRadius: 12,
                     offset: Offset(0, 6)),
               ],
@@ -222,7 +223,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               width: 26,
               height: 26,
               decoration: BoxDecoration(
-                color: AppColors.green,
+                color: YardTint.green,
                 shape: BoxShape.circle,
                 border:
                     Border.all(color: Colors.white.withValues(alpha: 0.9), width: 2),
@@ -252,29 +253,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return InkWell(
       borderRadius: BorderRadius.circular(18),
       onTap: () {
-        Audio.instance.play(Sfx.click, volume: 0.6);
+        Chirps.shared.play(Chirp.click, volume: 0.6);
         onTap();
       },
       child: Container(
         padding:
             const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         decoration: BoxDecoration(
-          color: AppColors.green.withValues(alpha: 0.18),
+          color: YardTint.green.withValues(alpha: 0.18),
           borderRadius: BorderRadius.circular(18),
           border: Border.all(
-              color: AppColors.greenDeep.withValues(alpha: 0.35), width: 1),
+              color: YardTint.greenDeep.withValues(alpha: 0.35), width: 1),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 15, color: AppColors.greenDeep),
+            Icon(icon, size: 15, color: YardTint.greenDeep),
             const SizedBox(width: 5),
             Text(label,
                 style: const TextStyle(
                   fontFamily: 'Baloo2',
                   fontWeight: FontWeight.w700,
                   fontSize: 13,
-                  color: AppColors.greenDeep,
+                  color: YardTint.greenDeep,
                 )),
           ],
         ),
@@ -401,14 +402,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final result = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.cream,
+        backgroundColor: YardTint.cream,
         shape:
             RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
         title: const Text('Your name',
             style: TextStyle(
               fontFamily: 'Baloo2',
               fontWeight: FontWeight.w700,
-              color: AppColors.ink,
+              color: YardTint.ink,
             )),
         content: TextField(
           controller: controller,
@@ -419,10 +420,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
               fontFamily: 'Baloo2',
               fontWeight: FontWeight.w600,
               fontSize: 18,
-              color: AppColors.ink),
+              color: YardTint.ink),
           decoration: InputDecoration(
             hintText: 'Player',
-            hintStyle: const TextStyle(color: AppColors.inkSoft),
+            hintStyle: const TextStyle(color: YardTint.inkSoft),
             filled: true,
             fillColor: Colors.white.withValues(alpha: 0.7),
             border: OutlineInputBorder(
@@ -437,13 +438,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onPressed: () => Navigator.pop(ctx),
             child: const Text('Cancel',
                 style: TextStyle(
-                    color: AppColors.inkSoft, fontWeight: FontWeight.w700)),
+                    color: YardTint.inkSoft, fontWeight: FontWeight.w700)),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, controller.text),
             child: const Text('Save',
                 style: TextStyle(
-                    color: AppColors.greenDeep, fontWeight: FontWeight.w700)),
+                    color: YardTint.greenDeep, fontWeight: FontWeight.w700)),
           ),
         ],
       ),
@@ -471,7 +472,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   void _doc(String title, String url, String asset) {
     Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => WebViewScreen(title: title, url: url, offlineAsset: asset),
+      builder: (_) => FolioPage(title: title, url: url, offlineAsset: asset),
     ));
   }
 
@@ -479,22 +480,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.cream,
+        backgroundColor: YardTint.cream,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
         title: const Text('Reset Progress?',
-            style: TextStyle(fontFamily: 'Baloo2', fontWeight: FontWeight.w700, color: AppColors.ink)),
+            style: TextStyle(fontFamily: 'Baloo2', fontWeight: FontWeight.w700, color: YardTint.ink)),
         content: Text(
           'This permanently deletes coins, unlocks, upgrades, stats and records. This cannot be undone.',
-          style: AppText.body.copyWith(fontSize: 14),
+          style: YardType.body.copyWith(fontSize: 14),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel', style: TextStyle(color: AppColors.inkSoft, fontWeight: FontWeight.w700)),
+            child: const Text('Cancel', style: TextStyle(color: YardTint.inkSoft, fontWeight: FontWeight.w700)),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Reset', style: TextStyle(color: AppColors.danger, fontWeight: FontWeight.w700)),
+            child: const Text('Reset', style: TextStyle(color: YardTint.danger, fontWeight: FontWeight.w700)),
           ),
         ],
       ),
@@ -505,14 +506,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  Widget _divider() => Divider(height: 1, color: AppColors.inkSoft.withValues(alpha: 0.15));
+  Widget _divider() => Divider(height: 1, color: YardTint.inkSoft.withValues(alpha: 0.15));
 
   Widget _toggle(String label, IconData icon, bool value, ValueChanged<bool> onChanged) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       child: Row(
         children: [
-          Icon(icon, color: AppColors.gold),
+          Icon(icon, color: YardTint.gold),
           const SizedBox(width: 14),
           Expanded(
             child: Text(label,
@@ -520,11 +521,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     fontFamily: 'Baloo2',
                     fontWeight: FontWeight.w600,
                     fontSize: 17,
-                    color: AppColors.ink)),
+                    color: YardTint.ink)),
           ),
           Switch(
             value: value,
-            activeThumbColor: AppColors.green,
+            activeThumbColor: YardTint.green,
             onChanged: onChanged,
           ),
         ],
@@ -536,14 +537,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return InkWell(
       borderRadius: BorderRadius.circular(14),
       onTap: () {
-        Audio.instance.play(Sfx.click, volume: 0.6);
+        Chirps.shared.play(Chirp.click, volume: 0.6);
         onTap();
       },
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
         child: Row(
           children: [
-            Icon(icon, color: AppColors.green),
+            Icon(icon, color: YardTint.green),
             const SizedBox(width: 14),
             Expanded(
               child: Text(label,
@@ -551,9 +552,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       fontFamily: 'Baloo2',
                       fontWeight: FontWeight.w600,
                       fontSize: 17,
-                      color: AppColors.ink)),
+                      color: YardTint.ink)),
             ),
-            const Icon(Icons.chevron_right_rounded, color: AppColors.inkSoft),
+            const Icon(Icons.chevron_right_rounded, color: YardTint.inkSoft),
           ],
         ),
       ),
@@ -577,7 +578,7 @@ class _AvatarSheet extends StatelessWidget {
       top: false,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
-        child: GlassPanel(
+        child: FrostCard(
           padding: const EdgeInsets.all(10),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -587,12 +588,12 @@ class _AvatarSheet extends StatelessWidget {
                 height: 4,
                 margin: const EdgeInsets.only(bottom: 12),
                 decoration: BoxDecoration(
-                  color: AppColors.inkSoft.withValues(alpha: 0.35),
+                  color: YardTint.inkSoft.withValues(alpha: 0.35),
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
               Text('Profile photo',
-                  style: AppText.heading.copyWith(fontSize: 18)),
+                  style: YardType.heading.copyWith(fontSize: 18)),
               const SizedBox(height: 10),
               _row(context, Icons.photo_camera_rounded, 'Take a photo',
                   _AvatarAction.camera),
@@ -601,7 +602,7 @@ class _AvatarSheet extends StatelessWidget {
               if (canRemove)
                 _row(context, Icons.delete_outline_rounded, 'Remove current',
                     _AvatarAction.remove,
-                    color: AppColors.danger),
+                    color: YardTint.danger),
               const SizedBox(height: 6),
               TextButton(
                 onPressed: () => Navigator.pop(context),
@@ -609,7 +610,7 @@ class _AvatarSheet extends StatelessWidget {
                     style: TextStyle(
                         fontFamily: 'Baloo2',
                         fontWeight: FontWeight.w700,
-                        color: AppColors.inkSoft)),
+                        color: YardTint.inkSoft)),
               ),
             ],
           ),
@@ -620,7 +621,7 @@ class _AvatarSheet extends StatelessWidget {
 
   Widget _row(BuildContext context, IconData icon, String label,
       _AvatarAction action,
-      {Color color = AppColors.ink}) {
+      {Color color = YardTint.ink}) {
     return InkWell(
       borderRadius: BorderRadius.circular(14),
       onTap: () => Navigator.pop(context, action),
@@ -640,7 +641,7 @@ class _AvatarSheet extends StatelessWidget {
                   )),
             ),
             const Icon(Icons.chevron_right_rounded,
-                color: AppColors.inkSoft),
+                color: YardTint.inkSoft),
           ],
         ),
       ),

@@ -1,7 +1,7 @@
-name: plumepark_sprint
-description: "Plumepark Sprint - endless runner game"
+name: coop_dash
+description: "An offline garden endless-runner about a hen collecting eggs."
 publish_to: 'none'
-version: 1.0.2+6
+version: 1.0.2+9
 
 environment:
   sdk: ^3.12.2
@@ -11,20 +11,14 @@ dependencies:
     sdk: flutter
   cupertino_icons: ^1.0.8
   shared_preferences: ^2.5.5
-  webview_flutter: ^4.14.1
-  audioplayers: ^6.8.1
-  flutter_animate: ^4.5.2
+  webview_flutter: ^4.13.0
+  audioplayers: ^6.5.0
+  flutter_animate: ^4.5.0
 
-  # ── Player profile (avatar picker + crop) ────────────────────────
+  # Profile photo — camera + gallery, squared by the cropper.
   image_picker: ^1.1.2
-  image_cropper: ^9.0.0
+  image_cropper: ^8.0.2
   path_provider: ^2.1.5
-  permission_handler: ^11.3.1
-
-  # ── Bundled SDKs (linked into the binary, not initialised) ───────
-  # Kept in sync with the gray-flow pins to avoid version divergence.
-  appsflyer_sdk: ^6.18.0
-  flutter_local_notifications: ^19.4.0
 
 dev_dependencies:
   flutter_test:

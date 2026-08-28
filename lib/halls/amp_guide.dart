@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
-import '../core/assets.dart';
-import '../core/game_data.dart';
-import '../core/theme.dart';
-import '../core/widgets.dart';
+import '../yard/sprites.dart';
+import '../yard/roster.dart';
+import '../yard/tint.dart';
+import '../yard/chips.dart';
 
-class PowerGuideScreen extends StatelessWidget {
-  const PowerGuideScreen({super.key});
+class AmpGuide extends StatelessWidget {
+  const AmpGuide({super.key});
 
   String _desc(PowerType t) {
     switch (t) {
@@ -26,8 +26,8 @@ class PowerGuideScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bank = AssetBank.instance;
-    return InfoScaffold(
+    final bank = SpriteCache.shared;
+    return HallFrame(
       title: 'Amplifiers',
       icon: Icons.bolt_rounded,
       body: ListView.separated(
@@ -35,7 +35,7 @@ class PowerGuideScreen extends StatelessWidget {
         separatorBuilder: (_, _) => const SizedBox(height: 12),
         itemBuilder: (context, i) {
           final p = kPowers[i];
-          return GlassPanel(
+          return FrostCard(
             padding: const EdgeInsets.all(14),
             child: Row(
               children: [
@@ -56,7 +56,7 @@ class PowerGuideScreen extends StatelessWidget {
                     children: [
                       Row(
                         children: [
-                          Text(p.name, style: AppText.heading.copyWith(fontSize: 18)),
+                          Text(p.name, style: YardType.heading.copyWith(fontSize: 18)),
                           const SizedBox(width: 8),
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -74,7 +74,7 @@ class PowerGuideScreen extends StatelessWidget {
                         ],
                       ),
                       const SizedBox(height: 4),
-                      Text(_desc(p.type), style: AppText.body.copyWith(fontSize: 13, height: 1.3)),
+                      Text(_desc(p.type), style: YardType.body.copyWith(fontSize: 13, height: 1.3)),
                     ],
                   ),
                 ),

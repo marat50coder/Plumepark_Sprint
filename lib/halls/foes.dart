@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
-import '../core/assets.dart';
-import '../core/game_data.dart';
-import '../core/theme.dart';
-import '../core/widgets.dart';
+import '../yard/sprites.dart';
+import '../yard/roster.dart';
+import '../yard/tint.dart';
+import '../yard/chips.dart';
 
-class BestiaryScreen extends StatelessWidget {
-  const BestiaryScreen({super.key});
+class FoeHall extends StatelessWidget {
+  const FoeHall({super.key});
 
   String _threat(double speed) {
     if (speed >= 140) return 'Extreme';
@@ -17,16 +17,16 @@ class BestiaryScreen extends StatelessWidget {
   }
 
   Color _threatColor(double speed) {
-    if (speed >= 140) return AppColors.danger;
-    if (speed >= 120) return AppColors.goldDeep;
-    if (speed >= 100) return AppColors.gold;
-    return AppColors.green;
+    if (speed >= 140) return YardTint.danger;
+    if (speed >= 120) return YardTint.goldDeep;
+    if (speed >= 100) return YardTint.gold;
+    return YardTint.green;
   }
 
   @override
   Widget build(BuildContext context) {
-    final bank = AssetBank.instance;
-    return InfoScaffold(
+    final bank = SpriteCache.shared;
+    return HallFrame(
       title: 'Bestiary',
       icon: Icons.visibility_rounded,
       body: GridView.builder(
@@ -39,7 +39,7 @@ class BestiaryScreen extends StatelessWidget {
         itemCount: kEnemies.length,
         itemBuilder: (context, i) {
           final e = kEnemies[i];
-          return GlassPanel(
+          return FrostCard(
             padding: const EdgeInsets.all(12),
             child: Row(
               children: [
@@ -54,7 +54,7 @@ class BestiaryScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Text(e.name, style: AppText.heading.copyWith(fontSize: 16)),
+                      Text(e.name, style: YardType.heading.copyWith(fontSize: 16)),
                       const SizedBox(height: 3),
                       Row(
                         children: [
@@ -62,7 +62,7 @@ class BestiaryScreen extends StatelessWidget {
                               size: 14, color: _threatColor(e.speed)),
                           const SizedBox(width: 3),
                           Text('Threat: ${_threat(e.speed)}',
-                              style: AppText.body.copyWith(
+                              style: YardType.body.copyWith(
                                   fontSize: 12, color: _threatColor(e.speed))),
                         ],
                       ),
@@ -70,7 +70,7 @@ class BestiaryScreen extends StatelessWidget {
                           e.spawnAfter == 0
                               ? 'Appears from the start'
                               : 'Appears after ${e.spawnAfter}s',
-                          style: AppText.body.copyWith(fontSize: 11)),
+                          style: YardType.body.copyWith(fontSize: 11)),
                     ],
                   ),
                 ),

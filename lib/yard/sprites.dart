@@ -1,12 +1,12 @@
 import 'dart:ui' as ui;
 import 'package:flutter/services.dart';
-import 'game_data.dart';
+import 'roster.dart';
 
 /// Decodes and caches sprite [ui.Image]s for fast canvas rendering.
 /// Everything is bundled, so this works fully offline.
-class AssetBank {
-  AssetBank._();
-  static final AssetBank instance = AssetBank._();
+class SpriteCache {
+  SpriteCache._();
+  static final SpriteCache shared = SpriteCache._();
 
   final Map<String, ui.Image> _cache = {};
 
@@ -26,24 +26,27 @@ class AssetBank {
     return frame.image;
   }
 
+  Future<List<ui.Image>> _decodeStrip(String folder, int count) {
+    return Future.wait<ui.Image>(<Future<ui.Image>>[
+      for (var i = 0; i < count; i++) _decode('assets/sprites/$folder/$i.png'),
+    ]);
+  }
+
   /// Preloads all sprites required for gameplay + menus.
   Future<void> preload() async {
-    for (int i = 0; i < kChickens.length; i++) {
-      chickens.add(await _decode('assets/sprites/chickens/$i.png'));
-    }
-    // Skins actually referenced by chicken defs.
-    for (final c in kChickens) {
-      skins[c.skin] = await _decode('assets/sprites/chicken_skins/${c.skin}.png');
-    }
-    for (int i = 0; i < 6; i++) {
-      eggs.add(await _decode('assets/sprites/eggs/$i.png'));
-    }
-    for (int i = 0; i < 5; i++) {
-      powers.add(await _decode('assets/sprites/amplifiers/$i.png'));
-    }
-    for (int i = 0; i < 8; i++) {
-      enemies.add(await _decode('assets/sprites/enemies/$i.png'));
-    }
+    chickens.addAll(await _decodeStrip('chickens', kChickens.length));
+
+    final skinJobs = <int, Future<ui.Image>>{
+      for (final hen in kChickens)
+        hen.skin: _decode('assets/sprites/chicken_skins/${hen.skin}.png'),
+    };
+    await Future.wait(skinJobs.entries.map((e) async {
+      skins[e.key] = await e.value;
+    }));
+
+    eggs.addAll(await _decodeStrip('eggs', 6));
+    powers.addAll(await _decodeStrip('amplifiers', 5));
+    enemies.addAll(await _decodeStrip('enemies', 8));
     coin = await _decode('assets/sprites/coins/0.png');
   }
 

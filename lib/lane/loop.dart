@@ -1,41 +1,41 @@
 import 'dart:math';
 import 'dart:ui';
 
-import '../core/game_data.dart';
-import '../core/storage.dart';
+import '../yard/roster.dart';
+import '../yard/coop_book.dart';
 
-class Egg {
+class YolkBit {
   Offset pos;
   final EggDef def;
   double bob;
-  Egg(this.pos, this.def) : bob = Random().nextDouble() * pi * 2;
+  YolkBit(this.pos, this.def) : bob = Random().nextDouble() * pi * 2;
 }
 
-class Coin {
+class SeedBit {
   Offset pos;
   double bob;
-  Coin(this.pos) : bob = Random().nextDouble() * pi * 2;
+  SeedBit(this.pos) : bob = Random().nextDouble() * pi * 2;
 }
 
-class PowerPickup {
+class AmpBit {
   Offset pos;
   final PowerDef def;
   double bob;
-  PowerPickup(this.pos, this.def) : bob = Random().nextDouble() * pi * 2;
+  AmpBit(this.pos, this.def) : bob = Random().nextDouble() * pi * 2;
 }
 
-class Enemy {
+class FoeBit {
   Offset pos;
   final EnemyDef def;
   double angle;
   double wobble;
-  Enemy(this.pos, this.def)
+  FoeBit(this.pos, this.def)
       : angle = 0,
         wobble = Random().nextDouble() * pi * 2;
 }
 
-/// Floating text / burst particle for feedback.
-class Particle {
+/// Floating text / burst speck for pickup feedback.
+class BurstSpeck {
   Offset pos;
   Offset vel;
   double life;
@@ -43,15 +43,29 @@ class Particle {
   final String? text;
   final Color color;
   final double size;
-  Particle(this.pos, this.vel, this.life, this.color,
+  BurstSpeck(this.pos, this.vel, this.life, this.color,
       {this.text, this.size = 6})
       : maxLife = life;
 }
 
-enum GameState { running, paused, over }
+enum LanePhase { live, rest, done }
 
-class GameEngine {
-  GameEngine({required this.chicken});
+enum LaneCue {
+  yolk,
+  rareYolk,
+  seed,
+  turbo,
+  magnet,
+  shield,
+  amp,
+  alarm,
+  arrive,
+  fall,
+  peak,
+}
+
+class LaneLoop {
+  LaneLoop({required this.chicken});
 
   final ChickenDef chicken;
   final _rng = Random();
@@ -67,15 +81,15 @@ class GameEngine {
   static const int _eggTarget = 11;
   static const int _coinTarget = 6;
 
-  final List<Egg> eggs = [];
-  final List<Coin> coins = [];
-  final List<PowerPickup> powerups = [];
-  final List<Enemy> enemies = [];
-  final List<Particle> particles = [];
+  final List<YolkBit> eggs = [];
+  final List<SeedBit> coins = [];
+  final List<AmpBit> powerups = [];
+  final List<FoeBit> enemies = [];
+  final List<BurstSpeck> specks = [];
 
   final Map<PowerType, double> activePowers = {};
 
-  GameState state = GameState.running;
+  LanePhase state = LanePhase.live;
   double time = 0; // survival seconds
   int eggScore = 0;
   int eggCount = 0;
@@ -91,22 +105,22 @@ class GameEngine {
 
   // Tunables
   double get baseSpeed {
-    final upg = GameStore.instance.upgradeLevel('speed');
+    final upg = CoopBook.shared.upgradeLevel('speed');
     return (188 + upg * 12) * chicken.speedMul;
   }
 
   double get pickupRadius {
-    final upg = GameStore.instance.upgradeLevel('magnet');
+    final upg = CoopBook.shared.upgradeLevel('magnet');
     double r = (54 + upg * 10) * chicken.magnetMul;
     if (activePowers.containsKey(PowerType.magnet)) r += 260;
     return r;
   }
 
   double get powerDurationMul =>
-      1 + GameStore.instance.upgradeLevel('power') * 0.18;
+      1 + CoopBook.shared.upgradeLevel('power') * 0.18;
 
   double get coinMul {
-    double m = 1 + GameStore.instance.upgradeLevel('coin') * 0.15;
+    double m = 1 + CoopBook.shared.upgradeLevel('coin') * 0.15;
     if (chicken.id == 1) m += 0.25;
     return m;
   }
@@ -117,8 +131,8 @@ class GameEngine {
 
   int get score => eggScore + time.floor();
 
-  // Callbacks for audio / haptics wired by the widget.
-  void Function(String event)? onEvent;
+  // Audio / haptics hook wired by the playfield widget.
+  void Function(LaneCue cue)? onCue;
 
   void setInput(Offset dir) {
     _moveDir = dir;
@@ -182,13 +196,13 @@ class GameEngine {
   }
 
   void _spawnEgg() =>
-      eggs.add(Egg(_findSpot(avoid: eggs.map((e) => e.pos).toList()), _pickEgg()));
+      eggs.add(YolkBit(_findSpot(avoid: eggs.map((e) => e.pos).toList()), _pickEgg()));
   void _spawnCoin() => coins
-      .add(Coin(_findSpot(avoid: coins.map((c) => c.pos).toList(), gap: 76)));
+      .add(SeedBit(_findSpot(avoid: coins.map((c) => c.pos).toList(), gap: 76)));
 
   void _spawnPower() {
     final def = kPowers[_rng.nextInt(kPowers.length)];
-    powerups.add(PowerPickup(_findSpot(minFromPlayer: 200), def));
+    powerups.add(AmpBit(_findSpot(minFromPlayer: 200), def));
   }
 
   void _spawnEnemy(EnemyDef def) {
@@ -204,8 +218,8 @@ class GameEngine {
       ang = _rng.nextDouble() * pi * 2;
     }
     final pos = player + Offset(cos(ang), sin(ang)) * dist;
-    enemies.add(Enemy(pos, def));
-    onEvent?.call('spawn');
+    enemies.add(FoeBit(pos, def));
+    onCue?.call(LaneCue.arrive);
   }
 
   double _targetEnemyCount() {
@@ -213,40 +227,42 @@ class GameEngine {
   }
 
   void update(double dt) {
-    if (state != GameState.running) return;
+    if (state != LanePhase.live) return;
+    _tickClocks(dt);
+    _tickHen(dt);
+    _pullYolks(dt);
+    _pullSeeds(dt);
+    _pullAmps(dt);
+    _updateEnemies(dt);
+    _driftSpecks(dt);
+    _maintainField();
+  }
+
+  void _tickClocks(double dt) {
     time += dt;
     if (freezeTimer > 0) freezeTimer -= dt;
     if (scoreX2Timer > 0) scoreX2Timer -= dt;
     if (_alertCooldown > 0) _alertCooldown -= dt;
     if (_powerCooldown > 0) _powerCooldown -= dt;
-
-    // Power timers (no per-frame list allocation).
     activePowers.updateAll((k, v) => v - dt);
     activePowers.removeWhere((k, v) => v <= 0);
-
-    // Movement.
-    double speed = baseSpeed;
-    if (activePowers.containsKey(PowerType.turbo)) speed *= 1.7;
-    if (activePowers.containsKey(PowerType.fly)) speed *= 1.85;
-    if (_moveDir.distance > 0.06) {
-      final dir = _moveDir / _moveDir.distance;
-      player += dir * speed * dt;
-      final target = atan2(dir.dy, dir.dx) - pi / 2;
-      playerAngle = _turnToward(playerAngle, target, dt * 12);
-      runFrame += dt * 12;
-    }
-
-    _updateCollectibles(dt);
-    _updateEnemies(dt);
-    _updateParticles(dt);
-    _maintainField();
   }
 
-  void _updateCollectibles(double dt) {
+  void _tickHen(double dt) {
+    var speed = baseSpeed;
+    if (activePowers.containsKey(PowerType.turbo)) speed *= 1.7;
+    if (activePowers.containsKey(PowerType.fly)) speed *= 1.85;
+    if (_moveDir.distance <= 0.06) return;
+    final dir = _moveDir / _moveDir.distance;
+    player += dir * speed * dt;
+    final target = atan2(dir.dy, dir.dx) - pi / 2;
+    playerAngle = _turnToward(playerAngle, target, dt * 12);
+    runFrame += dt * 12;
+  }
+
+  void _pullYolks(double dt) {
     final pr = pickupRadius;
     final collectR = 34.0 * chicken.magnetMul;
-
-    // Eggs
     for (int i = eggs.length - 1; i >= 0; i--) {
       final e = eggs[i];
       e.bob += dt * 3;
@@ -260,7 +276,11 @@ class GameEngine {
         eggs.removeAt(i);
       }
     }
-    // Coins
+  }
+
+  void _pullSeeds(double dt) {
+    final pr = pickupRadius;
+    final collectR = 34.0 * chicken.magnetMul;
     for (int i = coins.length - 1; i >= 0; i--) {
       final c = coins[i];
       c.bob += dt * 4;
@@ -272,12 +292,15 @@ class GameEngine {
       if (d < collectR) {
         final gain = (2 * coinMul).round();
         coinsEarned += gain;
-        _addParticleText(c.pos, '+$gain', const Color(0xFFF5A623));
-        onEvent?.call('coin');
+        _addSpeckText(c.pos, '+$gain', const Color(0xFFF5A623));
+        onCue?.call(LaneCue.seed);
         coins.removeAt(i);
       }
     }
-    // Power-ups
+  }
+
+  void _pullAmps(double dt) {
+    final collectR = 34.0 * chicken.magnetMul;
     for (int i = powerups.length - 1; i >= 0; i--) {
       final p = powerups[i];
       p.bob += dt * 3;
@@ -289,7 +312,7 @@ class GameEngine {
     }
   }
 
-  void _collectEgg(Egg e) {
+  void _collectEgg(YolkBit e) {
     final mult = scoreX2Timer > 0 ? 2 : 1;
     eggScore += e.def.points * mult;
     eggCount += 1;
@@ -309,9 +332,9 @@ class GameEngine {
     }
     final rare = e.def.id >= 2;
     if (rare) rareEggsCount++;
-    onEvent?.call(rare ? 'rareEgg' : 'egg');
-    _addParticleBurst(e.pos, _eggColor(e.def.id));
-    _addParticleText(e.pos, '+${e.def.points * mult}', _eggColor(e.def.id));
+    onCue?.call(rare ? LaneCue.rareYolk : LaneCue.yolk);
+    _addSpeckBurst(e.pos, _eggColor(e.def.id));
+    _addSpeckText(e.pos, '+${e.def.points * mult}', _eggColor(e.def.id));
   }
 
   Color _eggColor(int id) {
@@ -337,21 +360,21 @@ class GameEngine {
     activePowers[def.type] = def.duration * powerDurationMul;
     switch (def.type) {
       case PowerType.turbo:
-        onEvent?.call('turbo');
+        onCue?.call(LaneCue.turbo);
         break;
       case PowerType.magnet:
-        onEvent?.call('magnet');
+        onCue?.call(LaneCue.magnet);
         break;
       case PowerType.shield:
       case PowerType.fly:
-        onEvent?.call('shield');
+        onCue?.call(LaneCue.shield);
         break;
       case PowerType.doubleEgg:
         scoreX2Timer = def.duration * powerDurationMul;
-        onEvent?.call('power');
+        onCue?.call(LaneCue.amp);
         break;
     }
-    _addParticleBurst(player, def.color);
+    _addSpeckBurst(player, def.color);
   }
 
   void _updateEnemies(double dt) {
@@ -362,7 +385,7 @@ class GameEngine {
       final def = available[_rng.nextInt(available.length)];
       _spawnEnemy(def);
       if (_alertCooldown <= 0 && time > 10) {
-        onEvent?.call('alert');
+        onCue?.call(LaneCue.alarm);
         _alertCooldown = 14;
       }
     }
@@ -434,11 +457,11 @@ class GameEngine {
   }
 
   void _die() {
-    state = GameState.over;
-    onEvent?.call('defeat');
+    state = LanePhase.done;
+    onCue?.call(LaneCue.fall);
     for (int i = 0; i < 20; i++) {
       final a = _rng.nextDouble() * pi * 2;
-      particles.add(Particle(
+      specks.add(BurstSpeck(
         player,
         Offset(cos(a), sin(a)) * (60 + _rng.nextDouble() * 120),
         0.8,
@@ -450,7 +473,7 @@ class GameEngine {
   }
 
   void _finalize() {
-    final store = GameStore.instance;
+    final store = CoopBook.shared;
     store.addEggs(eggCount); // commit the run's eggs once, off the game loop
     store.addCoins(coinsEarned);
     store.recordRun(
@@ -462,25 +485,25 @@ class GameEngine {
     );
     if (score > store.highScore) {
       store.highScore = score;
-      onEvent?.call('record');
+      onCue?.call(LaneCue.peak);
     }
   }
 
-  void _updateParticles(double dt) {
-    for (int i = particles.length - 1; i >= 0; i--) {
-      final p = particles[i];
+  void _driftSpecks(double dt) {
+    for (int i = specks.length - 1; i >= 0; i--) {
+      final p = specks[i];
       p.life -= dt;
       p.pos += p.vel * dt;
       p.vel = p.vel * (1 - 2.4 * dt);
       if (p.text != null) p.pos += const Offset(0, -22) * dt;
-      if (p.life <= 0) particles.removeAt(i);
+      if (p.life <= 0) specks.removeAt(i);
     }
   }
 
-  void _addParticleBurst(Offset at, Color color) {
+  void _addSpeckBurst(Offset at, Color color) {
     for (int i = 0; i < 9; i++) {
       final a = _rng.nextDouble() * pi * 2;
-      particles.add(Particle(
+      specks.add(BurstSpeck(
         at,
         Offset(cos(a), sin(a)) * (60 + _rng.nextDouble() * 90),
         0.5,
@@ -490,8 +513,8 @@ class GameEngine {
     }
   }
 
-  void _addParticleText(Offset at, String text, Color color) {
-    particles.add(Particle(at, const Offset(0, -10), 0.9, color, text: text));
+  void _addSpeckText(Offset at, String text, Color color) {
+    specks.add(BurstSpeck(at, const Offset(0, -10), 0.9, color, text: text));
   }
 
   void _maintainField() {

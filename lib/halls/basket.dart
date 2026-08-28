@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
-import '../core/assets.dart';
-import '../core/game_data.dart';
-import '../core/theme.dart';
-import '../core/widgets.dart';
+import '../yard/sprites.dart';
+import '../yard/roster.dart';
+import '../yard/tint.dart';
+import '../yard/chips.dart';
 
-class CollectionScreen extends StatelessWidget {
-  const CollectionScreen({super.key});
+class BasketHall extends StatelessWidget {
+  const BasketHall({super.key});
 
   String _effect(EggEffect e) {
     switch (e) {
@@ -22,8 +22,8 @@ class CollectionScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bank = AssetBank.instance;
-    return InfoScaffold(
+    final bank = SpriteCache.shared;
+    return HallFrame(
       title: 'Egg Collection',
       icon: Icons.egg_alt_rounded,
       body: GridView.builder(
@@ -36,7 +36,7 @@ class CollectionScreen extends StatelessWidget {
         itemCount: kEggs.length,
         itemBuilder: (context, i) {
           final egg = kEggs[i];
-          return GlassPanel(
+          return FrostCard(
             padding: const EdgeInsets.all(14),
             child: Column(
               children: [
@@ -44,20 +44,20 @@ class CollectionScreen extends StatelessWidget {
                   child: RawImage(image: bank.eggs[egg.id]),
                 ),
                 const SizedBox(height: 6),
-                Text(egg.name, style: AppText.heading.copyWith(fontSize: 16)),
+                Text(egg.name, style: YardType.heading.copyWith(fontSize: 16)),
                 const SizedBox(height: 4),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Icon(Icons.star_rounded, size: 14, color: AppColors.gold),
+                    const Icon(Icons.star_rounded, size: 14, color: YardTint.gold),
                     const SizedBox(width: 3),
                     Text('${egg.points}',
-                        style: AppText.body.copyWith(fontSize: 12)),
+                        style: YardType.body.copyWith(fontSize: 12)),
                     const SizedBox(width: 10),
-                    const Icon(Icons.eco, size: 13, color: AppColors.goldDeep),
+                    const Icon(Icons.eco, size: 13, color: YardTint.goldDeep),
                     const SizedBox(width: 3),
                     Text('${egg.coins}',
-                        style: AppText.body.copyWith(fontSize: 12)),
+                        style: YardType.body.copyWith(fontSize: 12)),
                   ],
                 ),
                 const SizedBox(height: 4),
@@ -65,7 +65,7 @@ class CollectionScreen extends StatelessWidget {
                     textAlign: TextAlign.center,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: AppText.body.copyWith(fontSize: 11)),
+                    style: YardType.body.copyWith(fontSize: 11)),
               ],
             ),
           ).animate().fadeIn(delay: (40 * i).ms).scale(begin: const Offset(0.9, 0.9));

@@ -1,27 +1,27 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
-import '../core/meta.dart';
-import '../core/theme.dart';
-import '../core/widgets.dart';
+import '../yard/honors.dart';
+import '../yard/tint.dart';
+import '../yard/chips.dart';
 
-class AchievementsScreen extends StatelessWidget {
-  const AchievementsScreen({super.key});
+class MedalHall extends StatelessWidget {
+  const MedalHall({super.key});
 
   @override
   Widget build(BuildContext context) {
     final unlocked = kAchievements.where(isAchievementUnlocked).length;
-    return InfoScaffold(
+    return HallFrame(
       title: 'Achievements',
       icon: Icons.emoji_events_rounded,
-      trailing: GlassPanel(
+      trailing: FrostCard(
         radius: 18,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         child: Text('$unlocked / ${kAchievements.length}',
             style: const TextStyle(
                 fontFamily: 'Baloo2',
                 fontWeight: FontWeight.w700,
-                color: AppColors.ink,
+                color: YardTint.ink,
                 fontSize: 16)),
       ),
       body: GridView.builder(
@@ -36,7 +36,7 @@ class AchievementsScreen extends StatelessWidget {
           final a = kAchievements[i];
           final done = isAchievementUnlocked(a);
           final current = metricValue(a.metric).clamp(0, a.target);
-          return GlassPanel(
+          return FrostCard(
             padding: const EdgeInsets.all(12),
             opacity: done ? 0.85 : 0.62,
             child: Row(
@@ -47,9 +47,9 @@ class AchievementsScreen extends StatelessWidget {
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       colors: done
-                          ? const [AppColors.gold, AppColors.goldDeep]
-                          : [AppColors.inkSoft.withValues(alpha: 0.4),
-                              AppColors.inkSoft.withValues(alpha: 0.25)],
+                          ? const [YardTint.gold, YardTint.goldDeep]
+                          : [YardTint.inkSoft.withValues(alpha: 0.4),
+                              YardTint.inkSoft.withValues(alpha: 0.25)],
                     ),
                     borderRadius: BorderRadius.circular(16),
                   ),
@@ -65,19 +65,19 @@ class AchievementsScreen extends StatelessWidget {
                       Text(a.title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: AppText.heading.copyWith(fontSize: 16)),
+                          style: YardType.heading.copyWith(fontSize: 16)),
                       Text(a.description,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: AppText.body.copyWith(fontSize: 12)),
+                          style: YardType.body.copyWith(fontSize: 12)),
                       const SizedBox(height: 6),
-                      ProgressRow(
+                      MeterRow(
                         value: current / a.target,
-                        color: done ? AppColors.gold : AppColors.green,
+                        color: done ? YardTint.gold : YardTint.green,
                       ),
                       const SizedBox(height: 2),
                       Text('$current / ${a.target}',
-                          style: AppText.body.copyWith(fontSize: 11)),
+                          style: YardType.body.copyWith(fontSize: 11)),
                     ],
                   ),
                 ),

@@ -1,24 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
-import '../core/assets.dart';
-import '../core/audio.dart';
-import '../core/game_data.dart';
-import '../core/storage.dart';
-import '../core/theme.dart';
-import '../core/widgets.dart';
+import '../yard/sprites.dart';
+import '../yard/chirps.dart';
+import '../yard/roster.dart';
+import '../yard/coop_book.dart';
+import '../yard/tint.dart';
+import '../yard/chips.dart';
 
-class ShopScreen extends StatefulWidget {
+class BazaarHall extends StatefulWidget {
   final int initialTab;
-  const ShopScreen({super.key, this.initialTab = 0});
+  const BazaarHall({super.key, this.initialTab = 0});
 
   @override
-  State<ShopScreen> createState() => _ShopScreenState();
+  State<BazaarHall> createState() => _BazaarHallState();
 }
 
-class _ShopScreenState extends State<ShopScreen> {
-  final store = GameStore.instance;
-  final bank = AssetBank.instance;
+class _BazaarHallState extends State<BazaarHall> {
+  final store = CoopBook.shared;
+  final bank = SpriteCache.shared;
   late int _tab = widget.initialTab;
 
   void _toast(String msg) {
@@ -26,7 +26,7 @@ class _ShopScreenState extends State<ShopScreen> {
       ..clearSnackBars()
       ..showSnackBar(SnackBar(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: AppColors.ink,
+        backgroundColor: YardTint.ink,
         content: Text(msg,
             style: const TextStyle(fontFamily: 'Quicksand', fontWeight: FontWeight.w700)),
         duration: const Duration(milliseconds: 1200),
@@ -37,7 +37,7 @@ class _ShopScreenState extends State<ShopScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       body: Container(
-        decoration: const BoxDecoration(gradient: kAppBackground),
+        decoration: const BoxDecoration(gradient: kYardWash),
         child: SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(18, 12, 18, 14),
@@ -45,14 +45,14 @@ class _ShopScreenState extends State<ShopScreen> {
               children: [
                 Row(
                   children: [
-                    CircleIconButton(
+                    RoundGlyph(
                       icon: Icons.arrow_back_rounded,
                       onTap: () => Navigator.of(context).pop(),
                     ),
                     const SizedBox(width: 14),
                     _segment(),
                     const Spacer(),
-                    CoinBadge(amount: store.coins),
+                    SeedChip(amount: store.coins),
                   ],
                 ),
                 const SizedBox(height: 14),
@@ -67,7 +67,7 @@ class _ShopScreenState extends State<ShopScreen> {
 
   Widget _segment() {
     const labels = ['Chickens', 'Upgrades', 'Locations'];
-    return GlassPanel(
+    return FrostCard(
       radius: 20,
       padding: const EdgeInsets.all(4),
       child: Row(
@@ -76,14 +76,14 @@ class _ShopScreenState extends State<ShopScreen> {
           final active = _tab == i;
           return GestureDetector(
             onTap: () {
-              Audio.instance.play(Sfx.click, volume: 0.6);
+              Chirps.shared.play(Chirp.click, volume: 0.6);
               setState(() => _tab = i);
             },
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 200),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               decoration: BoxDecoration(
-                color: active ? AppColors.gold : Colors.transparent,
+                color: active ? YardTint.gold : Colors.transparent,
                 borderRadius: BorderRadius.circular(16),
               ),
               child: Text(labels[i],
@@ -91,7 +91,7 @@ class _ShopScreenState extends State<ShopScreen> {
                     fontFamily: 'Baloo2',
                     fontWeight: FontWeight.w600,
                     fontSize: 15,
-                    color: active ? Colors.white : AppColors.inkSoft,
+                    color: active ? Colors.white : YardTint.inkSoft,
                   )),
             ),
           );
@@ -126,7 +126,7 @@ class _ShopScreenState extends State<ShopScreen> {
         final c = kChickens[i];
         final owned = store.unlockedChickens.contains(c.id);
         final selected = store.selectedChicken == c.id;
-        return GlassPanel(
+        return FrostCard(
           padding: const EdgeInsets.all(12),
           child: Column(
             children: [
@@ -139,7 +139,7 @@ class _ShopScreenState extends State<ShopScreen> {
               Text(c.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: AppText.heading.copyWith(fontSize: 15)),
+                  style: YardType.heading.copyWith(fontSize: 15)),
               const SizedBox(height: 6),
               _actionButton(
                 owned: owned,
@@ -147,13 +147,13 @@ class _ShopScreenState extends State<ShopScreen> {
                 price: c.price,
                 onSelect: () {
                   setState(() => store.selectedChicken = c.id);
-                  Audio.instance.play(Sfx.click);
+                  Chirps.shared.play(Chirp.click);
                 },
                 onBuy: () {
                   if (store.spend(c.price)) {
                     store.unlockChicken(c.id);
                     store.selectedChicken = c.id;
-                    Audio.instance.play(Sfx.unlockChicken);
+                    Chirps.shared.play(Chirp.unlockChicken);
                     setState(() {});
                   } else {
                     _toast('Not enough coins');
@@ -182,7 +182,7 @@ class _ShopScreenState extends State<ShopScreen> {
         final loc = kLocations[i];
         final owned = store.unlockedLocations.contains(loc.id);
         final selected = store.selectedLocation == loc.id;
-        return GlassPanel(
+        return FrostCard(
           padding: const EdgeInsets.all(10),
           child: Column(
             children: [
@@ -214,7 +214,7 @@ class _ShopScreenState extends State<ShopScreen> {
                     child: Text(loc.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: AppText.heading.copyWith(fontSize: 15)),
+                        style: YardType.heading.copyWith(fontSize: 15)),
                   ),
                   _actionButton(
                     owned: owned,
@@ -223,13 +223,13 @@ class _ShopScreenState extends State<ShopScreen> {
                     compact: true,
                     onSelect: () {
                       setState(() => store.selectedLocation = loc.id);
-                      Audio.instance.play(Sfx.click);
+                      Chirps.shared.play(Chirp.click);
                     },
                     onBuy: () {
                       if (store.spend(loc.price)) {
                         store.unlockLocation(loc.id);
                         store.selectedLocation = loc.id;
-                        Audio.instance.play(Sfx.unlockLocation);
+                        Chirps.shared.play(Chirp.unlockLocation);
                         setState(() {});
                       } else {
                         _toast('Not enough coins');
@@ -256,7 +256,7 @@ class _ShopScreenState extends State<ShopScreen> {
         final level = store.upgradeLevel(u.key);
         final maxed = level >= u.maxLevel;
         final cost = u.costFor(level);
-        return GlassPanel(
+        return FrostCard(
           padding: const EdgeInsets.all(14),
           child: Row(
             children: [
@@ -265,7 +265,7 @@ class _ShopScreenState extends State<ShopScreen> {
                 height: 52,
                 decoration: BoxDecoration(
                   gradient: const LinearGradient(
-                      colors: [AppColors.cyan, Color(0xFF1E88A8)]),
+                      colors: [YardTint.cyan, Color(0xFF1E88A8)]),
                   borderRadius: BorderRadius.circular(16),
                 ),
                 child: Icon(u.icon, color: Colors.white, size: 26),
@@ -275,9 +275,9 @@ class _ShopScreenState extends State<ShopScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(u.name, style: AppText.heading.copyWith(fontSize: 17)),
+                    Text(u.name, style: YardType.heading.copyWith(fontSize: 17)),
                     Text(u.description,
-                        style: AppText.body.copyWith(fontSize: 12)),
+                        style: YardType.body.copyWith(fontSize: 12)),
                     const SizedBox(height: 6),
                     Row(
                       children: List.generate(u.maxLevel, (l) {
@@ -288,8 +288,8 @@ class _ShopScreenState extends State<ShopScreen> {
                           height: 8,
                           decoration: BoxDecoration(
                             color: filled
-                                ? AppColors.green
-                                : AppColors.inkSoft.withValues(alpha: 0.25),
+                                ? YardTint.green
+                                : YardTint.inkSoft.withValues(alpha: 0.25),
                             borderRadius: BorderRadius.circular(4),
                           ),
                         );
@@ -306,17 +306,17 @@ class _ShopScreenState extends State<ShopScreen> {
                           style: TextStyle(
                               fontFamily: 'Baloo2',
                               fontWeight: FontWeight.w700,
-                              color: AppColors.green,
+                              color: YardTint.green,
                               fontSize: 16)),
                     )
-                  : SquishButton(
-                      colors: const [AppColors.green, AppColors.greenDeep],
+                  : PressPill(
+                      colors: const [YardTint.green, YardTint.greenDeep],
                       padding: const EdgeInsets.symmetric(
                           horizontal: 16, vertical: 12),
                       onTap: () {
                         if (store.spend(cost)) {
                           store.setUpgradeLevel(u.key, level + 1);
-                          Audio.instance.play(Sfx.mission);
+                          Chirps.shared.play(Chirp.mission);
                           setState(() {});
                         } else {
                           _toast('Not enough coins');
@@ -355,20 +355,20 @@ class _ShopScreenState extends State<ShopScreen> {
       return Container(
         padding: EdgeInsets.symmetric(horizontal: compact ? 12 : 16, vertical: 8),
         decoration: BoxDecoration(
-          color: AppColors.green.withValues(alpha: 0.18),
+          color: YardTint.green.withValues(alpha: 0.18),
           borderRadius: BorderRadius.circular(16),
         ),
         child: const Text('Selected',
             style: TextStyle(
                 fontFamily: 'Baloo2',
                 fontWeight: FontWeight.w700,
-                color: AppColors.greenDeep,
+                color: YardTint.greenDeep,
                 fontSize: 14)),
       );
     }
     if (owned) {
-      return SquishButton(
-        colors: const [AppColors.green, AppColors.greenDeep],
+      return PressPill(
+        colors: const [YardTint.green, YardTint.greenDeep],
         padding: EdgeInsets.symmetric(horizontal: compact ? 14 : 18, vertical: 10),
         onTap: onSelect,
         child: const Text('Select',
@@ -379,7 +379,7 @@ class _ShopScreenState extends State<ShopScreen> {
                 fontSize: 14)),
       );
     }
-    return SquishButton(
+    return PressPill(
       padding: EdgeInsets.symmetric(horizontal: compact ? 12 : 16, vertical: 10),
       onTap: onBuy,
       child: Row(

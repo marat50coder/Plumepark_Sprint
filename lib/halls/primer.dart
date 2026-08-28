@@ -1,24 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
-import '../core/theme.dart';
-import '../core/widgets.dart';
+import '../yard/tint.dart';
+import '../yard/chips.dart';
 
-class HowToPlayScreen extends StatelessWidget {
-  const HowToPlayScreen({super.key});
+class PrimerHall extends StatelessWidget {
+  const PrimerHall({super.key});
 
   @override
   Widget build(BuildContext context) {
     final steps = <(IconData, String, String, Color)>[
-      (Icons.touch_app_rounded, 'Move', 'Drag anywhere on screen. A joystick appears under your finger and your hen sprints in that direction.', AppColors.green),
-      (Icons.egg_rounded, 'Collect eggs', 'Grab common and rare eggs for points and coins. Rare eggs are worth much more.', AppColors.gold),
-      (Icons.eco, 'Grab coins', 'Coins are spent in the shop to unlock chickens, locations and upgrades.', AppColors.goldDeep),
-      (Icons.bolt_rounded, 'Use amplifiers', 'Turbo, Magnet, Shield, Feather Dash and Double Eggs give you a temporary edge.', AppColors.cyan),
-      (Icons.directions_run_rounded, 'Dodge pursuers', 'Rangers, dogs and more chase you. Getting caught ends the run — keep moving!', AppColors.danger),
-      (Icons.trending_up_rounded, 'Survive & grow', 'Danger rises over time. Push for a higher score and complete daily tasks.', AppColors.purple),
+      (Icons.touch_app_rounded, 'Move', 'Drag anywhere on screen. A joystick appears under your finger and your hen sprints in that direction.', YardTint.green),
+      (Icons.egg_rounded, 'Collect eggs', 'Grab common and rare eggs for points and coins. Rare eggs are worth much more.', YardTint.gold),
+      (Icons.eco, 'Grab coins', 'Coins are spent in the shop to unlock chickens, locations and upgrades.', YardTint.goldDeep),
+      (Icons.bolt_rounded, 'Use amplifiers', 'Turbo, Magnet, Shield, Feather Dash and Double Eggs give you a temporary edge.', YardTint.cyan),
+      (Icons.directions_run_rounded, 'Dodge pursuers', 'Rangers, dogs and more chase you. Getting caught ends the run — keep moving!', YardTint.danger),
+      (Icons.trending_up_rounded, 'Survive & grow', 'Danger rises over time. Push for a higher score and complete daily tasks.', YardTint.purple),
     ];
 
-    return InfoScaffold(
+    return HallFrame(
       title: 'How to Play',
       icon: Icons.help_rounded,
       body: ListView.separated(
@@ -26,7 +26,7 @@ class HowToPlayScreen extends StatelessWidget {
         separatorBuilder: (_, _) => const SizedBox(height: 12),
         itemBuilder: (context, i) {
           final st = steps[i];
-          return GlassPanel(
+          return FrostCard(
             padding: const EdgeInsets.all(16),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -46,9 +46,9 @@ class HowToPlayScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text('${i + 1}. ${st.$2}',
-                          style: AppText.heading.copyWith(fontSize: 17)),
+                          style: YardType.heading.copyWith(fontSize: 17)),
                       const SizedBox(height: 4),
-                      Text(st.$3, style: AppText.body.copyWith(fontSize: 13, height: 1.35)),
+                      Text(st.$3, style: YardType.body.copyWith(fontSize: 13, height: 1.35)),
                     ],
                   ),
                 ),
