@@ -2,20 +2,20 @@ import 'dart:async';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
 
-import 'lane_vault.dart';
+import 'route_cask.dart';
 
 @pragma('vm:entry-point')
-Future<void> ppsBackgroundMessage(RemoteMessage _) async {}
+Future<void> cpsBgMessage(RemoteMessage _) async {}
 
-/// Ordered list of payload keys the gray flow will consider a "destination".
+/// Ordered list of payload keys the gray flow will consider a landing URL.
 /// Kept as a constant instead of a literal-in-function so the compiler stores
 /// it once and the shape is easy to swap per app.
 const List<String> _destinationFields = <String>[
+  'url',
+  'link',
   'deep_link',
   'target',
-  'url',
   'deeplink',
-  'link',
 ];
 
 /// Nested-container keys that push payloads sometimes wrap the destination
@@ -26,14 +26,14 @@ const List<String> _wrapperFields = <String>['payload', 'data'];
 /// swizzler can take a couple of hundred milliseconds after a fresh consent
 /// grant, so we retry a handful of times instead of blocking on a single
 /// slow attempt.
-const Duration _apnsPollDelay = Duration(milliseconds: 550);
+const Duration _apnsPollDelay = Duration(milliseconds: 430);
 
 /// Firebase Messaging / APNs wrapper: token warm-up, foreground presentation,
 /// push-tap URL extraction and permission requests.
-class PulseRelay {
-  PulseRelay(this._vault, {required this.enabled});
+class PushHub {
+  PushHub(this._vault, {required this.enabled});
 
-  final LaneVault _vault;
+  final RouteCask _vault;
   final bool enabled;
   FirebaseMessaging? _messaging;
   Future<void>? _bootFuture;
@@ -58,14 +58,14 @@ class PulseRelay {
       badge: true,
       sound: true,
     );
-    FirebaseMessaging.onBackgroundMessage(ppsBackgroundMessage);
+    FirebaseMessaging.onBackgroundMessage(cpsBgMessage);
     await _waitForApns();
     _token = await messaging.getToken();
   }
 
   Future<void> _drainInitialMessage(FirebaseMessaging messaging) async {
     final initial = await messaging.getInitialMessage().timeout(
-      const Duration(seconds: 4),
+      const Duration(seconds: 6),
       onTimeout: () => null,
     );
     if (initial == null) return;
@@ -109,7 +109,7 @@ class PulseRelay {
     return null;
   }
 
-  Future<void> _waitForApns({int attempts = 6}) async {
+  Future<void> _waitForApns({int attempts = 7}) async {
     final messaging = _messaging;
     if (messaging == null) return;
     for (var attempt = 0; attempt < attempts; attempt++) {

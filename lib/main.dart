@@ -5,15 +5,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'core/theme.dart';
-import 'plumegate/config/plume_gate_config.dart';
-import 'plumegate/infra/gate_dispatch.dart';
-import 'plumegate/infra/lane_vault.dart';
-import 'plumegate/infra/masked_agent.dart';
-import 'plumegate/infra/pulse_relay.dart';
-import 'plumegate/infra/reach_scout.dart';
-import 'plumegate/infra/trace_signal.dart';
-import 'plumegate/lane_coordinator.dart';
-import 'plumegate/pages/gate_splash.dart';
+import 'coopgate/config/sprint_gate.dart';
+import 'coopgate/infra/config_post.dart';
+import 'coopgate/infra/route_cask.dart';
+import 'coopgate/infra/safari_cloak.dart';
+import 'coopgate/infra/push_hub.dart';
+import 'coopgate/infra/net_feel.dart';
+import 'coopgate/infra/attr_pulse.dart';
+import 'coopgate/route_brain.dart';
+import 'coopgate/pages/boot_curtain.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -41,13 +41,13 @@ void _configureSystemChrome() {
 
 class _GrayServices {
   const _GrayServices({required this.vault, required this.agent});
-  final LaneVault vault;
-  final MaskedAgent agent;
+  final RouteCask vault;
+  final SafariCloak agent;
 }
 
 Future<_GrayServices> _warmUpServices() async {
-  final vault = LaneVault();
-  final agent = MaskedAgent();
+  final vault = RouteCask();
+  final agent = SafariCloak();
   await Future.wait<void>(<Future<void>>[
     vault.initialize(),
     agent.prepare(),
@@ -56,7 +56,7 @@ Future<_GrayServices> _warmUpServices() async {
 }
 
 Future<bool> _initFirebase() async {
-  if (!PlumeGateConfig.gateReady) return false;
+  if (!SprintGate.gateReady) return false;
   try {
     await Firebase.initializeApp();
   } catch (_) {
@@ -75,18 +75,18 @@ Future<bool> _initFirebase() async {
   return true;
 }
 
-LaneCoordinator _buildCoordinator(
+RouteBrain _buildCoordinator(
   _GrayServices services, {
   required bool firebaseReady,
 }) {
-  return LaneCoordinator(
+  return RouteBrain(
     vault: services.vault,
-    scout: ReachScout(),
-    trace: TraceSignal(services.agent),
-    dispatch: GateDispatch(services.agent, services.vault),
-    pulse: PulseRelay(services.vault, enabled: firebaseReady),
+    scout: NetFeel(),
+    trace: AttrPulse(services.agent),
+    dispatch: ConfigPost(services.agent, services.vault),
+    pulse: PushHub(services.vault, enabled: firebaseReady),
     agent: services.agent,
-    runtimeEnabled: PlumeGateConfig.gateReady,
+    runtimeEnabled: SprintGate.gateReady,
   );
 }
 
@@ -95,7 +95,7 @@ LaneCoordinator _buildCoordinator(
 class PlumeparkApp extends StatelessWidget {
   const PlumeparkApp({super.key, this.coordinator});
 
-  final LaneCoordinator? coordinator;
+  final RouteBrain? coordinator;
 
   @override
   Widget build(BuildContext context) {
@@ -103,7 +103,7 @@ class PlumeparkApp extends StatelessWidget {
       title: 'Plumepark Sprint',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
-      home: GateSplash(coordinator: coordinator),
+      home: BootCurtain(coordinator: coordinator),
     );
   }
 }

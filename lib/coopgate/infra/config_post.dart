@@ -1,12 +1,12 @@
 import 'dart:convert';
 
-import '../config/plume_gate_config.dart';
+import '../config/sprint_gate.dart';
 import '../core/gate_models.dart';
-import 'lane_vault.dart';
-import 'masked_agent.dart';
-import 'trace_signal.dart';
+import 'route_cask.dart';
+import 'safari_cloak.dart';
+import 'attr_pulse.dart';
 
-const Duration _dispatchTimeout = Duration(seconds: 15);
+const Duration _dispatchTimeout = Duration(seconds: 19);
 const Map<String, String> _jsonHeaders = <String, String>{
   'Accept': 'application/json',
   'Content-Type': 'application/json',
@@ -14,21 +14,21 @@ const Map<String, String> _jsonHeaders = <String, String>{
 
 /// POSTs the flat attribution body to the config endpoint and parses the
 /// gate decision. A successful destination is cached for returning launches.
-class GateDispatch {
-  GateDispatch(this._agent, this._vault);
+class ConfigPost {
+  ConfigPost(this._agent, this._vault);
 
-  final MaskedAgent _agent;
-  final LaneVault _vault;
+  final SafariCloak _agent;
+  final RouteCask _vault;
 
   Future<GateReply> request(Map<String, dynamic> payload) async {
-    if (!PlumeGateConfig.gateReady) {
+    if (!SprintGate.gateReady) {
       return GateReply.rejected('credentials_unavailable');
     }
     try {
-      plumeTrace(() => '<plumepark:gate> request ${jsonEncode(payload)}');
+      cpsLog(() => '<cps:gate> request ${jsonEncode(payload)}');
       final response = await _postJson(payload);
-      plumeTrace(
-        () => '<plumepark:gate> response ${response.statusCode} '
+      cpsLog(
+        () => '<cps:gate> response ${response.statusCode} '
             '${response.body}',
       );
       if (response.statusCode != 200) {
@@ -40,7 +40,7 @@ class GateDispatch {
       }
       return reply;
     } catch (error) {
-      plumeTrace(() => '<plumepark:gate> failed: $error');
+      cpsLog(() => '<cps:gate> failed: $error');
       return GateReply.rejected('network_failure');
     }
   }
@@ -48,7 +48,7 @@ class GateDispatch {
   Future<_HttpReply> _postJson(Map<String, dynamic> payload) async {
     final response = await _agent
         .post(
-          Uri.parse(PlumeGateConfig.configEndpoint),
+          Uri.parse(SprintGate.configEndpoint),
           headers: _jsonHeaders,
           body: jsonEncode(payload),
         )

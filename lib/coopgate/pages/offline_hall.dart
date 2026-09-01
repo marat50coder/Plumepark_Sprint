@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../infra/reach_scout.dart';
+import '../infra/net_feel.dart';
 
 const String _bgHorizontal =
-    'assets/Plumepark_Sprint_additional_assets/Horizontal_Nowifi_Screen.webp';
+    'assets/coop_art/mute_wide.webp';
 const String _bgVertical =
-    'assets/Plumepark_Sprint_additional_assets/Vertical_Nowifi_Screen.webp';
+    'assets/coop_art/mute_tall.webp';
 
 const Color _accentBase = Color(0xFFFFD84D);
 const Color _accentDeep = Color(0xFFF2A400);
@@ -15,23 +15,23 @@ const Color _accentBorder = Color(0xFF14361E);
 /// Offline screen. Retry re-runs the whole pipeline by pushing a fresh
 /// [retryBuilder] widget using THIS page's own (mounted) context — never a
 /// captured parent context, which would be defunct after pushReplacement.
-class NoSignalScreen extends StatefulWidget {
-  const NoSignalScreen({
+class OfflineHall extends StatefulWidget {
+  const OfflineHall({
     super.key,
     required this.scout,
     required this.retryBuilder,
   });
 
-  final ReachScout scout;
+  final NetFeel scout;
   final WidgetBuilder retryBuilder;
 
   @override
-  State<NoSignalScreen> createState() => _NoSignalScreenState();
+  State<OfflineHall> createState() => _OfflineHallState();
 }
 
 enum _RetryPhase { idle, checking, stillOffline }
 
-class _NoSignalScreenState extends State<NoSignalScreen> {
+class _OfflineHallState extends State<OfflineHall> {
   _RetryPhase _phase = _RetryPhase.idle;
 
   @override

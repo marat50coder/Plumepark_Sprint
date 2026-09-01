@@ -1,15 +1,15 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'config/plume_gate_config.dart';
+import 'config/sprint_gate.dart';
 import 'core/gate_models.dart';
-import 'infra/cold_tap_reader.dart';
-import 'infra/gate_dispatch.dart';
-import 'infra/lane_vault.dart';
-import 'infra/masked_agent.dart';
-import 'infra/pulse_relay.dart';
-import 'infra/reach_scout.dart';
-import 'infra/trace_signal.dart';
+import 'infra/wake_tap.dart';
+import 'infra/config_post.dart';
+import 'infra/route_cask.dart';
+import 'infra/safari_cloak.dart';
+import 'infra/push_hub.dart';
+import 'infra/net_feel.dart';
+import 'infra/attr_pulse.dart';
 
 /// Progress milestones surfaced to the splash bar. Kept as named constants
 /// so the pipeline reads as a state machine and the numbers are easy to
@@ -27,8 +27,8 @@ class _Beat {
 
 /// The whole routing brain. [decide] runs the cold-start → connectivity →
 /// attribution → config pipeline and returns where to send the user.
-class LaneCoordinator {
-  LaneCoordinator({
+class RouteBrain {
+  RouteBrain({
     required this.vault,
     required this.scout,
     required this.trace,
@@ -38,15 +38,15 @@ class LaneCoordinator {
     required this.runtimeEnabled,
   });
 
-  final LaneVault vault;
-  final ReachScout scout;
-  final TraceSignal trace;
-  final GateDispatch dispatch;
-  final PulseRelay pulse;
-  final MaskedAgent agent;
+  final RouteCask vault;
+  final NetFeel scout;
+  final AttrPulse trace;
+  final ConfigPost dispatch;
+  final PushHub pulse;
+  final SafariCloak agent;
   final bool runtimeEnabled;
 
-  bool get enabled => runtimeEnabled && PlumeGateConfig.gateReady;
+  bool get enabled => runtimeEnabled && SprintGate.gateReady;
 
   Future<GateTarget>? _decideFuture;
 
@@ -76,7 +76,7 @@ class LaneCoordinator {
 
     pulse.onTokenChanged = _refreshForToken;
 
-    final coldRoute = await ColdTapReader.consume();
+    final coldRoute = await WakeTap.consume();
     if (coldRoute != null) return _routeColdStart(coldRoute, onProgress);
 
     onProgress(_Beat.coldStartLead);
@@ -169,7 +169,7 @@ class LaneCoordinator {
     }
     progress(_Beat.returningNetworkOk);
 
-    await trace.awaitSignals(installTimeout: const Duration(seconds: 5));
+    await trace.awaitSignals(installTimeout: const Duration(seconds: 7));
     final reply = await _requestConfig();
     progress(_Beat.done);
 

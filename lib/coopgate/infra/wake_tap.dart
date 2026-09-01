@@ -6,13 +6,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// into UserDefaults when the app was launched from a killed state by a
 /// push tap.
 ///
-/// The Dart key here (`pps_cold_tap`) MUST stay in sync with
-/// `SceneDelegate.launchRouteKey` (`flutter.pps_cold_tap`) — the `flutter.`
+/// The Dart key here (`cps_wake_url`) MUST stay in sync with
+/// `SceneDelegate.bridgeKey` (`flutter.cps_wake_url`) — the `flutter.`
 /// prefix is how UserDefaults ↔ SharedPreferences are bridged.
-class ColdTapReader {
-  ColdTapReader._();
+class WakeTap {
+  WakeTap._();
 
-  static const String _bridgeKey = 'pps_cold_tap';
+  static const String _bridgeKey = 'cps_wake_url';
 
   /// Returns the pending cold-start URL, or `null` when none was captured.
   /// The value is deleted before it is returned so a subsequent launch never

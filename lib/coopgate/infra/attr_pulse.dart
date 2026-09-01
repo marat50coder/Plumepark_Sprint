@@ -7,14 +7,14 @@ import 'package:appsflyer_sdk/appsflyer_sdk.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
-import '../config/plume_gate_config.dart';
-import 'masked_agent.dart';
+import '../config/sprint_gate.dart';
+import 'safari_cloak.dart';
 
 /// Debug-only sink. `assert` strips both the closure AND its string literals
 /// from release builds so no grep-able tag ships in the shipped binary — the
 /// caller pays the cost of building the message only when the runtime is
 /// still willing to print it.
-void plumeTrace(Object? Function() build) {
+void cpsLog(Object? Function() build) {
   assert(() {
     final message = build();
     debugPrint(message is String ? message : '$message');
@@ -22,25 +22,25 @@ void plumeTrace(Object? Function() build) {
   }());
 }
 
-/// Formats a log line with the Plumepark tag shape (`<plumepark:tag> body`).
-/// Kept separate from [plumeTrace] so the tag string is itself lazy — never
+/// Formats a log line with the app tag shape (`<cps:tag> body`).
+/// Kept separate from [cpsLog] so the tag string is itself lazy — never
 /// concatenated in release paths.
-String _line(String tag, String body) => '<plumepark:$tag> $body';
+String _line(String tag, String body) => '<cps:$tag> $body';
 
 /// Time-boxes AppsFlyer install / deep-link waits so the config request can
 /// always fire; the SDK sometimes never invokes the callback (e.g. behind an
 /// ad-blocking VPN).
-const Duration _defaultInstallBudget = Duration(seconds: 8);
-const Duration _deepLinkBudget = Duration(seconds: 5);
-const Duration _attentionSettleDelay = Duration(milliseconds: 320);
-const Duration _gcdBudget = Duration(seconds: 12);
+const Duration _defaultInstallBudget = Duration(seconds: 9);
+const Duration _deepLinkBudget = Duration(seconds: 6);
+const Duration _attentionSettleDelay = Duration(milliseconds: 510);
+const Duration _gcdBudget = Duration(seconds: 14);
 
 /// AppsFlyer wrapper: warms up the SDK, gathers install / re-open / deep-link
 /// attribution and composes the flat config-endpoint body.
-class TraceSignal {
-  TraceSignal(this._agent);
+class AttrPulse {
+  AttrPulse(this._agent);
 
-  final MaskedAgent _agent;
+  final SafariCloak _agent;
   AppsflyerSdk? _sdk;
   Map<String, dynamic>? _install;
   Map<String, dynamic>? _reopen;
@@ -52,7 +52,7 @@ class TraceSignal {
   Future<void> start() => _startFuture ??= _start();
 
   Future<void> _start() async {
-    if (!PlumeGateConfig.gateReady) {
+    if (!SprintGate.gateReady) {
       _completeEmpty();
       return;
     }
@@ -67,7 +67,7 @@ class TraceSignal {
         registerOnDeepLinkingCallback: true,
       );
     } catch (error) {
-      plumeTrace(() => _line('trace', 'init failed: $error'));
+      cpsLog(() => _line('trace', 'init failed: $error'));
       _completeEmpty();
     }
   }
@@ -75,10 +75,10 @@ class TraceSignal {
   AppsflyerSdk _spawnSdk() {
     return AppsflyerSdk(
       AppsFlyerOptions(
-        afDevKey: PlumeGateConfig.appsFlyerKey,
-        appId: PlumeGateConfig.iosStoreId,
+        afDevKey: SprintGate.appsFlyerKey,
+        appId: SprintGate.iosStoreId,
         showDebug: kDebugMode,
-        timeToWaitForATTUserAuthorization: 4,
+        timeToWaitForATTUserAuthorization: 7,
       ),
     );
   }
@@ -115,7 +115,7 @@ class TraceSignal {
       // *.appsflyersdk.com). Never merge that error map into the payload.
       final servedError = status == 'failure' ||
           (received['af_status'] == null && received.containsKey('status'));
-      plumeTrace(
+      cpsLog(
         () => _line(
           'trace',
           'conversion status=$status '
@@ -127,7 +127,7 @@ class TraceSignal {
         servedError: servedError,
       );
     } catch (error) {
-      plumeTrace(() => _line('trace', 'conversion parse error: $error'));
+      cpsLog(() => _line('trace', 'conversion parse error: $error'));
       _install = <String, dynamic>{};
     } finally {
       if (!_installReady.isCompleted) _installReady.complete();
@@ -142,7 +142,7 @@ class TraceSignal {
     if (received['af_status'] != 'Organic') return received;
     // First-run false "Organic" → recheck via GCD after a short wait.
     await Future<void>.delayed(
-      const Duration(seconds: PlumeGateConfig.organicRecheckSeconds),
+      const Duration(seconds: SprintGate.organicRecheckSeconds),
     );
     final gcd = await _fetchGcd();
     return gcd ?? received;
@@ -162,17 +162,17 @@ class TraceSignal {
     final uid = await appsFlyerId();
     if (uid == null || uid.isEmpty) return null;
     // iOS GCD keys off the numeric App Store id, not the bundle id.
-    final base = PlumeGateConfig.gcdBase;
+    final base = SprintGate.gcdBase;
     final joiner = base.contains('?') ? '&' : '?';
     final uri = Uri.parse(
-      '$base${joiner}app_id=${PlumeGateConfig.iosStoreId}&device_id=$uid',
+      '$base${joiner}app_id=${SprintGate.iosStoreId}&device_id=$uid',
     );
     try {
       final response = await _agent
           .get(
             uri,
             headers: <String, String>{
-              'Authorization': 'Bearer ${PlumeGateConfig.appsFlyerKey}',
+              'Authorization': 'Bearer ${SprintGate.appsFlyerKey}',
             },
           )
           .timeout(_gcdBudget);
@@ -213,21 +213,21 @@ class TraceSignal {
 
     final afId = await appsFlyerId();
     body['af_id'] = afId ?? body['af_id'] ?? '';
-    body['bundle_id'] = PlumeGateConfig.bundleId;
+    body['bundle_id'] = SprintGate.bundleId;
     body['os'] = 'iOS';
-    body['store_id'] = PlumeGateConfig.platformStoreId;
+    body['store_id'] = SprintGate.platformStoreId;
     body['locale'] = locale;
 
     final shouldAttachToken = pushToken != null &&
         pushToken.isNotEmpty &&
-        PlumeGateConfig.firebaseProjectNumber.isNotEmpty;
+        SprintGate.firebaseProjectNumber.isNotEmpty;
     if (shouldAttachToken) {
       body['push_token'] = pushToken;
-      body['firebase_project_id'] = PlumeGateConfig.firebaseProjectNumber;
+      body[SprintGate.firebaseProjectField] = SprintGate.firebaseProjectNumber;
     }
 
     await _maybeAttachIdfa(body);
-    plumeTrace(() => _line('trace', 'payload ${jsonEncode(body)}'));
+    cpsLog(() => _line('trace', 'payload ${jsonEncode(body)}'));
     return body;
   }
 

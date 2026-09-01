@@ -103,8 +103,8 @@ class _LoadingScreenState extends State<LoadingScreen> {
         builder: (context, orientation) {
           final landscape = orientation == Orientation.landscape;
           final bg = landscape
-              ? 'assets/Plumepark_Sprint_additional_assets/Horizontal_Loading_Screen.webp'
-              : 'assets/Plumepark_Sprint_additional_assets/Vertical_Loading_Screen.webp';
+              ? 'assets/coop_art/dawn_wide.webp'
+              : 'assets/coop_art/dawn_tall.webp';
           return Stack(
             fit: StackFit.expand,
             children: [

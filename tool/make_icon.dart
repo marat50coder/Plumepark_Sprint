@@ -6,7 +6,7 @@ import 'package:image/image.dart' as img;
 /// frame, so we upscale it to 1080x1080 for crisp mipmaps.
 void main() {
   final src = img.decodePng(
-    File('assets/Plumepark_Sprint_additional_assets/Icon.png').readAsBytesSync(),
+    File('assets/coop_art/coop_mark.png').readAsBytesSync(),
   )!;
   final resized = img.copyResize(
     src,

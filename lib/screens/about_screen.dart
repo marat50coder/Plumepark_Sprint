@@ -28,7 +28,7 @@ class AboutScreen extends StatelessWidget {
               child: Column(
                 children: [
                   Image.asset(
-                    'assets/Plumepark_Sprint_additional_assets/Game_Name.webp',
+                    'assets/coop_art/coop_wordmark.webp',
                     height: 96,
                     fit: BoxFit.contain,
                   ),

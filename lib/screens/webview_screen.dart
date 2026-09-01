@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../core/theme.dart';
 import '../core/widgets.dart';
 
-/// Displays a legal / support page from a bundled offline copy, so the page
-/// is ALWAYS available (with or without internet), with black text on a
-/// white background. [url] is kept only as the canonical public address.
+/// Bundled privacy / support document. JavaScript stays off and any hop
+/// off the local document is blocked. [url] is the public address only.
 class WebViewScreen extends StatefulWidget {
   final String title;
   final String url;
@@ -23,29 +23,49 @@ class WebViewScreen extends StatefulWidget {
 }
 
 class _WebViewScreenState extends State<WebViewScreen> {
-  late final WebViewController _controller;
+  WebViewController? _sheet;
   bool _loading = true;
+  String? _fault;
 
   @override
   void initState() {
     super.initState();
-    // Always load the bundled asset — no network dependency whatsoever.
-    _controller = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(Colors.white)
-      ..setNavigationDelegate(
-        NavigationDelegate(
-          onPageFinished: (_) {
-            if (mounted) setState(() => _loading = false);
-          },
-        ),
-      )
-      ..loadFlutterAsset(widget.offlineAsset);
+    _mount();
   }
 
-  @override
-  void dispose() {
-    super.dispose();
+  Future<void> _mount() async {
+    try {
+      final markup = await rootBundle.loadString(widget.offlineAsset);
+      if (!mounted) return;
+      final controller = WebViewController()
+        ..setJavaScriptMode(JavaScriptMode.disabled)
+        ..setBackgroundColor(Colors.white)
+        ..setNavigationDelegate(
+          NavigationDelegate(
+            onPageFinished: (_) {
+              if (mounted) setState(() => _loading = false);
+            },
+            onNavigationRequest: (request) {
+              final u = request.url;
+              final local = u.startsWith('about:') ||
+                  u.startsWith('data:') ||
+                  u.startsWith('file:');
+              return local
+                  ? NavigationDecision.navigate
+                  : NavigationDecision.prevent;
+            },
+          ),
+        );
+      await controller.loadHtmlString(markup);
+      if (!mounted) return;
+      setState(() => _sheet = controller);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _fault = 'Could not open this document.';
+      });
+    }
   }
 
   @override
@@ -65,37 +85,70 @@ class _WebViewScreenState extends State<WebViewScreen> {
                   ),
                   const SizedBox(width: 14),
                   Expanded(
-                    child: Text(
-                      widget.title,
-                      style: const TextStyle(
-                        fontFamily: 'Baloo2',
-                        fontWeight: FontWeight.w700,
-                        fontSize: 22,
-                        color: Colors.black,
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          widget.title,
+                          style: const TextStyle(
+                            fontFamily: 'Baloo2',
+                            fontWeight: FontWeight.w700,
+                            fontSize: 22,
+                            color: Colors.black,
+                          ),
+                        ),
+                        if (widget.url.isNotEmpty)
+                          Text(
+                            widget.url,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontFamily: 'Quicksand',
+                              fontWeight: FontWeight.w600,
+                              fontSize: 12,
+                              color: Colors.black45,
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                 ],
               ),
             ),
             const Divider(height: 1, color: Color(0xFFEEEEEE)),
-            Expanded(
-              child: Stack(
-                children: [
-                  Container(
-                    color: Colors.white,
-                    child: WebViewWidget(controller: _controller),
-                  ),
-                  if (_loading)
-                    const Center(
-                      child: CircularProgressIndicator(color: AppColors.gold),
-                    ),
-                ],
-              ),
-            ),
+            Expanded(child: _body()),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _body() {
+    if (_fault != null) {
+      return Center(
+        child: Text(
+          _fault!,
+          style: const TextStyle(
+            fontFamily: 'Quicksand',
+            fontWeight: FontWeight.w600,
+            color: Colors.black54,
+          ),
+        ),
+      );
+    }
+    final sheet = _sheet;
+    return Stack(
+      children: [
+        if (sheet != null)
+          ColoredBox(
+            color: Colors.white,
+            child: WebViewWidget(controller: sheet),
+          ),
+        if (_loading)
+          const Center(
+            child: CircularProgressIndicator(color: AppColors.gold),
+          ),
+      ],
     );
   }
 }

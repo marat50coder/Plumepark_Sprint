@@ -229,7 +229,7 @@ class _StreakGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // Landscape: single row so the Claim button stays visible on short
-    // viewports. Portrait: 4 + 3 grid keeps the slots big and readable.
+    // viewports. Portrait: 4 + 3 grid keeps the cells big and readable.
     if (landscape) {
       return _row(rewards, offset: 0, gap: 6);
     }
@@ -250,7 +250,7 @@ class _StreakGrid extends StatelessWidget {
       children: <Widget>[
         for (var i = 0; i < slice.length; i++) ...<Widget>[
           Expanded(
-            child: _StreakSlot(
+            child: _StreakCell(
               day: offset + i + 1,
               coins: slice[i],
               state: _stateFor(offset + i + 1),
@@ -263,19 +263,19 @@ class _StreakGrid extends StatelessWidget {
     );
   }
 
-  _SlotState _stateFor(int day) {
-    if (day < currentDay) return _SlotState.past;
+  _DayCell _stateFor(int day) {
+    if (day < currentDay) return _DayCell.past;
     if (day == currentDay) {
-      return claimed ? _SlotState.past : _SlotState.today;
+      return claimed ? _DayCell.past : _DayCell.today;
     }
-    return _SlotState.future;
+    return _DayCell.future;
   }
 }
 
-enum _SlotState { past, today, future }
+enum _DayCell { past, today, future }
 
-class _StreakSlot extends StatelessWidget {
-  const _StreakSlot({
+class _StreakCell extends StatelessWidget {
+  const _StreakCell({
     required this.day,
     required this.coins,
     required this.state,
@@ -284,7 +284,7 @@ class _StreakSlot extends StatelessWidget {
 
   final int day;
   final int coins;
-  final _SlotState state;
+  final _DayCell state;
   final bool compact;
 
   @override
@@ -296,8 +296,8 @@ class _StreakSlot extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(compact ? 12 : 16),
         gradient: gradient,
-        border: Border.all(color: border, width: state == _SlotState.today ? 2 : 1),
-        boxShadow: state == _SlotState.today
+        border: Border.all(color: border, width: state == _DayCell.today ? 2 : 1),
+        boxShadow: state == _DayCell.today
             ? const <BoxShadow>[
                 BoxShadow(
                   color: Color(0x55F5A623),
@@ -335,7 +335,7 @@ class _StreakSlot extends StatelessWidget {
       ),
     );
 
-    if (state != _SlotState.today) return content;
+    if (state != _DayCell.today) return content;
     return content
         .animate(onPlay: (c) => c.repeat(reverse: true))
         .scaleXY(begin: 1, end: 1.05, duration: 900.ms, curve: Curves.easeInOut);
@@ -343,21 +343,21 @@ class _StreakSlot extends StatelessWidget {
 
   Widget _coinBadge() {
     switch (state) {
-      case _SlotState.past:
+      case _DayCell.past:
         return const Icon(
           Icons.check_circle_rounded,
           size: 20,
           color: AppColors.greenDeep,
         );
-      case _SlotState.today:
-      case _SlotState.future:
+      case _DayCell.today:
+      case _DayCell.future:
         return Container(
           width: 22,
           height: 22,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             gradient: LinearGradient(
-              colors: state == _SlotState.today
+              colors: state == _DayCell.today
                   ? const <Color>[Color(0xFFFFD84D), AppColors.goldDeep]
                   : <Color>[Colors.white.withValues(alpha: 0.7),
                              const Color(0xFFE9DFC8)],
@@ -366,7 +366,7 @@ class _StreakSlot extends StatelessWidget {
           child: Icon(
             Icons.eco,
             size: 12,
-            color: state == _SlotState.today
+            color: state == _DayCell.today
                 ? Colors.white
                 : AppColors.inkSoft.withValues(alpha: 0.7),
           ),
@@ -376,19 +376,19 @@ class _StreakSlot extends StatelessWidget {
 
   LinearGradient _gradient() {
     switch (state) {
-      case _SlotState.past:
+      case _DayCell.past:
         return const LinearGradient(
           colors: <Color>[Color(0xFFDFF3D0), Color(0xFFC7E4A6)],
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
         );
-      case _SlotState.today:
+      case _DayCell.today:
         return const LinearGradient(
           colors: <Color>[Color(0xFFFFF3C7), Color(0xFFFFE28A)],
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
         );
-      case _SlotState.future:
+      case _DayCell.future:
         return LinearGradient(
           colors: <Color>[
             Colors.white.withValues(alpha: 0.55),
@@ -402,28 +402,28 @@ class _StreakSlot extends StatelessWidget {
 
   Color _border() {
     switch (state) {
-      case _SlotState.past:
+      case _DayCell.past:
         return AppColors.greenDeep.withValues(alpha: 0.35);
-      case _SlotState.today:
+      case _DayCell.today:
         return AppColors.goldDeep;
-      case _SlotState.future:
+      case _DayCell.future:
         return Colors.white.withValues(alpha: 0.7);
     }
   }
 
   Color _titleInk() {
-    return state == _SlotState.future
+    return state == _DayCell.future
         ? AppColors.inkSoft.withValues(alpha: 0.75)
         : AppColors.ink;
   }
 
   Color _valueInk() {
     switch (state) {
-      case _SlotState.past:
+      case _DayCell.past:
         return AppColors.greenDeep;
-      case _SlotState.today:
+      case _DayCell.today:
         return AppColors.goldDeep;
-      case _SlotState.future:
+      case _DayCell.future:
         return AppColors.inkSoft;
     }
   }

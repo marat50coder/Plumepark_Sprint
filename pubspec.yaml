@@ -1,7 +1,7 @@
 name: plumepark_sprint
 description: "Plumepark Sprint - endless runner game"
 publish_to: 'none'
-version: 1.0.3+7
+version: 1.0.3+8
 
 environment:
   sdk: ^3.12.2
@@ -19,17 +19,13 @@ dependencies:
   image_picker: ^1.1.2
   image_cropper: ^9.0.0
   path_provider: ^2.1.5
-  permission_handler: ^11.3.1
 
-  # ── Gray flow: attribution & push (do not downgrade) ──────────────
-  # AppsFlyer + local notifications are shared with the white profile
-  # feature — the gray flow drives them, the white side just links them.
-  appsflyer_sdk: ^6.18.0
+  # ── Gray flow: attribution & push ─────────────────────────────────────
+  appsflyer_sdk: ^6.18.1
   app_tracking_transparency: ^2.0.6+1
   firebase_core: ^4.12.0
-  firebase_messaging: ^16.4.0
+  firebase_messaging: ^16.4.1
   firebase_app_check: ^0.4.5
-  flutter_local_notifications: ^19.4.0
   # ── Gray flow: networking / storage / webview ─────────────────────
   # connectivity_plus 7.1+ requires Xcode 26.1 (NWPath.isUltraConstrained).
   connectivity_plus: '>=7.0.0 <7.1.0'
@@ -55,7 +51,7 @@ flutter:
   assets:
     - assets/web/
     - assets/Plumepark_Sprint_sounds_assets/
-    - assets/Plumepark_Sprint_additional_assets/
+    - assets/coop_art/
     - assets/Plumepark_Sprint_gameplay_assets/bg_location1_asset.webp
     - assets/Plumepark_Sprint_gameplay_assets/bg_location2_asset.webp
     - assets/Plumepark_Sprint_gameplay_assets/bg_location3_asset.webp
@@ -87,7 +83,7 @@ flutter:
 flutter_launcher_icons:
   android: true
   ios: true
-  image_path: "assets/Plumepark_Sprint_additional_assets/Icon.png"
+  image_path: "assets/coop_art/coop_mark.png"
   adaptive_icon_background: "#7CB342"
   adaptive_icon_foreground: "assets/icon/adaptive_foreground.png"
   min_sdk_android: 21

@@ -7,17 +7,17 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 /// single ad-blocker / VPN can neutralise both at once and so the strings
 /// never overlap with the sibling apps' probe lists.
 const List<String> _dnsAnchors = <String>[
-  'icloud.com',
-  'akamai.net',
+  'quad9.net',
+  'opendns.com',
 ];
 
 /// Time-box for a single DNS lookup. Kept short because the retry button
-/// waits synchronously for [ReachScout.canReachNetwork] to resolve.
-const Duration _anchorTimeout = Duration(seconds: 3);
+/// waits synchronously for [NetFeel.canReachNetwork] to resolve.
+const Duration _anchorTimeout = Duration(milliseconds: 2700);
 
 /// Interface + reachability checks for the gray flow.
-class ReachScout {
-  ReachScout({Connectivity? transport})
+class NetFeel {
+  NetFeel({Connectivity? transport})
       : _connectivity = transport ?? Connectivity();
 
   final Connectivity _connectivity;

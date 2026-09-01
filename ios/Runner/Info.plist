@@ -40,7 +40,7 @@
 					<key>UISceneConfigurationName</key>
 					<string>flutter</string>
 					<key>UISceneDelegateClassName</key>
-					<string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
+					<string>$(PRODUCT_MODULE_NAME).YardSceneHost</string>
 					<key>UISceneStoryboardFile</key>
 					<string>Main</string>
 				</dict>
@@ -86,15 +86,11 @@
 		<string>remote-notification</string>
 	</array>
 	<key>NSUserTrackingUsageDescription</key>
-	<string>We use this to keep your gameplay rewards and offers relevant to you.</string>
+	<string>Tracking is used to keep in-game rewards relevant to how you play Plumepark Sprint.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Plumepark Sprint needs access to your camera so you can take a profile picture.</string>
-	<key>NSMicrophoneUsageDescription</key>
-	<string>Some in-game offers may ask to use the microphone.</string>
+	<string>The camera is used when you take a photo for your in-game profile.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Plumepark Sprint needs access to your photos so you can pick a profile picture.</string>
-	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>Plumepark Sprint may save the profile picture you take back to your photo library.</string>
+	<string>Photo library access is used when you choose a picture for your in-game profile.</string>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>https</string>

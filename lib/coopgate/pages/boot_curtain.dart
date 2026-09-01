@@ -5,15 +5,15 @@ import 'package:flutter/services.dart';
 
 import '../../screens/loading_screen.dart';
 import '../core/gate_models.dart';
-import '../lane_coordinator.dart';
-import 'no_signal_screen.dart';
-import 'permit_screen.dart';
-import 'portal_view.dart';
+import '../route_brain.dart';
+import 'offline_hall.dart';
+import 'push_invite.dart';
+import 'offer_canvas.dart';
 
 const String _bgHorizontal =
-    'assets/Plumepark_Sprint_additional_assets/Horizontal_Loading_Screen.webp';
+    'assets/coop_art/dawn_wide.webp';
 const String _bgVertical =
-    'assets/Plumepark_Sprint_additional_assets/Vertical_Loading_Screen.webp';
+    'assets/coop_art/dawn_tall.webp';
 
 const Color _splashBackdrop = Color(0xFF0B2A16);
 const Color _barFillTop = Color(0xFFFFD84D);
@@ -28,21 +28,21 @@ const Duration _hardDeadline = Duration(seconds: 20);
 // painted at the top of the last frame.
 const Duration _fillCompletionDwell = Duration(milliseconds: 380);
 
-/// Gray-flow splash: plays the loading art while [LaneCoordinator.decide]
+/// Gray-flow splash: plays the loading art while [RouteBrain.decide]
 /// runs the attribution → config pipeline, then routes to the WebView (gray)
 /// or the native game (organic). This IS the first screen; on the organic
 /// path it hands directly to the game's own [LoadingScreen] (which preloads
 /// game assets) — no third splash.
-class GateSplash extends StatefulWidget {
-  const GateSplash({super.key, this.coordinator});
+class BootCurtain extends StatefulWidget {
+  const BootCurtain({super.key, this.coordinator});
 
-  final LaneCoordinator? coordinator;
+  final RouteBrain? coordinator;
 
   @override
-  State<GateSplash> createState() => _GateSplashState();
+  State<BootCurtain> createState() => _BootCurtainState();
 }
 
-class _GateSplashState extends State<GateSplash> {
+class _BootCurtainState extends State<BootCurtain> {
   // Seed with a small non-zero fill so the yellow bar is visible from the
   // very first frame — otherwise the user briefly sees an "empty pill"
   // over the loading art before the first progress beat arrives.
@@ -156,9 +156,9 @@ class _GateSplashState extends State<GateSplash> {
 
     switch (target) {
       case OfflineLane():
-        _replaceWith((_) => NoSignalScreen(
+        _replaceWith((_) => OfflineHall(
               scout: coordinator.scout,
-              retryBuilder: (_) => GateSplash(coordinator: coordinator),
+              retryBuilder: (_) => BootCurtain(coordinator: coordinator),
             ));
       case PortalLane portal:
         _openPortalOrPermit(coordinator, portal);
@@ -167,8 +167,8 @@ class _GateSplashState extends State<GateSplash> {
     }
   }
 
-  void _openPortalOrPermit(LaneCoordinator coordinator, PortalLane portal) {
-    Widget buildPortal(BuildContext _) => PortalView(
+  void _openPortalOrPermit(RouteBrain coordinator, PortalLane portal) {
+    Widget buildPortal(BuildContext _) => OfferCanvas(
           url: portal.url,
           coldLaunch: portal.coldLaunch,
           vault: coordinator.vault,
@@ -187,7 +187,7 @@ class _GateSplashState extends State<GateSplash> {
   }
 
   Future<void> _maybeShowPermit(
-    LaneCoordinator coordinator,
+    RouteBrain coordinator,
     WidgetBuilder portalBuilder,
   ) async {
     final canOffer = await coordinator.pulse.canOfferPermission();
@@ -196,7 +196,7 @@ class _GateSplashState extends State<GateSplash> {
       _replaceWith(portalBuilder);
       return;
     }
-    _replaceWith((_) => PermitScreen(
+    _replaceWith((_) => PushInvite(
           vault: coordinator.vault,
           pulse: coordinator.pulse,
           nextBuilder: portalBuilder,

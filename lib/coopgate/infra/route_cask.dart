@@ -6,7 +6,7 @@ import '../core/gate_models.dart';
 /// SharedPreferences / SecureStorage key prefix. Isolated so the whole
 /// gray-flow namespace can be relocated with a single edit if a Keychain
 /// migration is ever needed.
-const String _prefsNamespace = 'pps.lane';
+const String _prefsNamespace = 'cps.vault';
 
 /// Concrete key names. Kept together so the prefix cannot silently drift.
 const String _kRoute = '$_prefsNamespace.route';
@@ -23,15 +23,15 @@ const String _kSecurePending = '$_prefsNamespace.secure.pending';
 /// when the server sent a longer explicit expiry. Prevents a stale portal
 /// from surviving a big clock jump (device date change, long-suspended
 /// process, etc.) that would otherwise let a dead URL keep loading.
-const int _maxCacheAgeSeconds = 24 * 60 * 60;
+const int _maxCacheAgeSeconds = 68400;
 
 int _epochSeconds() => DateTime.now().millisecondsSinceEpoch ~/ 1000;
 
 /// Persists the routing decision, cached/pending offer URLs and push-invite
 /// bookkeeping. Session URLs live in the Keychain (secure storage);
 /// everything else in SharedPreferences.
-class LaneVault {
-  LaneVault({FlutterSecureStorage? secure})
+class RouteCask {
+  RouteCask({FlutterSecureStorage? secure})
       : _secure = secure ?? const FlutterSecureStorage();
 
   final FlutterSecureStorage _secure;
@@ -40,7 +40,7 @@ class LaneVault {
   SharedPreferences get _prefs {
     final prefs = _preferences;
     if (prefs == null) {
-      throw StateError('LaneVault used before initialize()');
+      throw StateError('RouteCask used before initialize()');
     }
     return prefs;
   }

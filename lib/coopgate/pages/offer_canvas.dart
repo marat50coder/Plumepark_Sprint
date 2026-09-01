@@ -8,18 +8,18 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
-import '../infra/lane_vault.dart';
-import '../infra/masked_agent.dart';
-import '../infra/pulse_relay.dart';
-import '../infra/reach_scout.dart';
-import 'no_signal_screen.dart';
-import 'webview_injections.dart';
+import '../infra/route_cask.dart';
+import '../infra/safari_cloak.dart';
+import '../infra/push_hub.dart';
+import '../infra/net_feel.dart';
+import 'offline_hall.dart';
+import 'shell_patches.dart';
 
 /// Full-screen WebView shell for the gray flow. Loads the offer URL, keeps
 /// the viewport native (zoom lock, tap polish, inset guard, inline media) and
 /// handles offline / redirect-loop / cold-start-push recovery.
-class PortalView extends StatefulWidget {
-  const PortalView({
+class OfferCanvas extends StatefulWidget {
+  const OfferCanvas({
     super.key,
     required this.url,
     required this.vault,
@@ -30,31 +30,31 @@ class PortalView extends StatefulWidget {
   });
 
   final String url;
-  final LaneVault vault;
-  final ReachScout scout;
-  final PulseRelay pulse;
-  final MaskedAgent agent;
+  final RouteCask vault;
+  final NetFeel scout;
+  final PushHub pulse;
+  final SafariCloak agent;
   final bool coldLaunch;
 
   @override
-  State<PortalView> createState() => _PortalViewState();
+  State<OfferCanvas> createState() => _OfferCanvasState();
 }
 
 /// Delay ladder used after a rotation event: WKWebView keeps the previous
 /// viewport width for a few hundred milliseconds, so we poke resize a handful
 /// of times as the native frame settles instead of waiting for the site's own
 /// debouncer.
-const List<int> _rotationNudgeMs = <int>[40, 160, 320, 560, 850];
+const List<int> _rotationNudgeMs = <int>[52, 187, 341, 618, 903];
 
 /// Beat delay between the final `pageFinished` reflow and the cold-start
 /// reload — long enough for immersive mode to actually take effect.
-const Duration _postLoadBeat = Duration(milliseconds: 800);
+const Duration _postLoadBeat = Duration(milliseconds: 1070);
 
 /// Cold-launch stagger before the initial `loadRequest` — lets immersive mode
 /// finish transitioning so the WebView measures the correct viewport.
-const Duration _coldSettleDelay = Duration(milliseconds: 280);
+const Duration _coldSettleDelay = Duration(milliseconds: 430);
 
-class _PortalViewState extends State<PortalView> with WidgetsBindingObserver {
+class _OfferCanvasState extends State<OfferCanvas> with WidgetsBindingObserver {
   late final WebViewController _controller;
   StreamSubscription<List<ConnectivityResult>>? _networkSubscription;
   bool _viewportReady = false;
@@ -93,6 +93,7 @@ class _PortalViewState extends State<PortalView> with WidgetsBindingObserver {
       params = WebKitWebViewControllerCreationParams(
         allowsInlineMediaPlayback: true,
         mediaTypesRequiringUserAction: const <PlaybackMediaTypes>{},
+        javaScriptCanOpenWindowsAutomatically: true,
       );
     } else {
       params = const PlatformWebViewControllerCreationParams();
@@ -194,27 +195,21 @@ class _PortalViewState extends State<PortalView> with WidgetsBindingObserver {
     for (final ms in delaysMs) {
       Timer(Duration(milliseconds: ms), () {
         if (!mounted) return;
-        _run(resizeNudge);
+        _run(coopResizePoke);
       });
     }
-    _metricsDebounce = Timer(const Duration(milliseconds: 320), () {
+    _metricsDebounce = Timer(const Duration(milliseconds: 405), () {
       if (!mounted) return;
       _applyEssentialInjections();
     });
   }
 
   void _applyEssentialInjections() {
-    _run(insetSheetPatch);
-    _run(zoomLockPatch);
+    _run(coopShellBundle);
   }
 
   void _applyAllInjections() {
-    _run(insetSheetPatch);
-    _run(zoomLockPatch);
-    _run(tapPolishPatch);
-    _run(keyboardLiftPatch);
-    if (Platform.isIOS) _run(focusScalePatch);
-    _run(inlineMediaPatch);
+    _run(coopShellBundle);
   }
 
   // ── Navigation delegate ────────────────────────────────────────────────
@@ -237,8 +232,8 @@ class _PortalViewState extends State<PortalView> with WidgetsBindingObserver {
   Future<void> _finaliseAfterLoad() async {
     if (!mounted) return;
     setState(() {});
-    await _run(resizeNudge);
-    _run(insetSheetPatch);
+    await _run(coopResizePoke);
+    _run(coopShellBundle);
     if (widget.coldLaunch && !_coldReloadIssued) {
       _coldReloadIssued = true;
       await _controller.reload();
@@ -254,13 +249,18 @@ class _PortalViewState extends State<PortalView> with WidgetsBindingObserver {
   };
 
   NavigationDecision _handleNavigationRequest(NavigationRequest request) {
-    final uri = Uri.tryParse(request.url);
-    if (uri == null) return NavigationDecision.prevent;
-    if (_passThroughSchemes.contains(uri.scheme)) {
-      if (request.isMainFrame) _lastMainUrl = request.url;
+    final raw = request.url.trim();
+    // WKWebView reports some 302 hops with an empty or relative URL.
+    // Cancelling those hops is what made partner redirects look "stuck".
+    if (raw.isEmpty) return NavigationDecision.navigate;
+    final uri = Uri.tryParse(raw) ?? Uri.tryParse(Uri.encodeFull(raw));
+    if (uri == null) return NavigationDecision.navigate;
+    final scheme = uri.scheme.toLowerCase();
+    if (scheme.isEmpty || _passThroughSchemes.contains(scheme)) {
+      if (request.isMainFrame) _lastMainUrl = raw;
       return NavigationDecision.navigate;
     }
-    launchUrl(uri, mode: LaunchMode.externalApplication);
+    unawaited(launchUrl(uri, mode: LaunchMode.externalApplication));
     return NavigationDecision.prevent;
   }
 
@@ -311,9 +311,9 @@ class _PortalViewState extends State<PortalView> with WidgetsBindingObserver {
     if (!mounted) return;
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
-        builder: (_) => NoSignalScreen(
+        builder: (_) => OfflineHall(
           scout: widget.scout,
-          retryBuilder: (_) => PortalView(
+          retryBuilder: (_) => OfferCanvas(
             url: currentUrl,
             vault: widget.vault,
             scout: widget.scout,

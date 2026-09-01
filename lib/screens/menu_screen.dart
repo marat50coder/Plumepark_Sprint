@@ -183,7 +183,7 @@ class _MenuScreenState extends State<MenuScreen> {
       child: Column(
         children: [
           Image.asset(
-            'assets/Plumepark_Sprint_additional_assets/Game_Name.webp',
+            'assets/coop_art/coop_wordmark.webp',
             height: 74,
             fit: BoxFit.contain,
           ).animate().fadeIn(duration: 500.ms).scale(

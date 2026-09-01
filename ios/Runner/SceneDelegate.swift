@@ -6,23 +6,17 @@ import UserNotifications
 /// delivers through the scene connection — NOT Firebase's swizzled path — and
 /// hands the destination URL to Dart via UserDefaults.
 ///
-/// `bridgeKey` MUST stay in sync with `ColdTapReader._bridgeKey`
-/// (`pps_cold_tap`); the `flutter.` prefix bridges UserDefaults ↔
-/// SharedPreferences.
-final class SceneDelegate: FlutterSceneDelegate {
+/// `bridgeKey` MUST stay in sync with `WakeTap._bridgeKey` (`cps_wake_url`).
+@objc(YardSceneHost)
+final class YardSceneHost: FlutterSceneDelegate {
 
-  /// Ordered list of payload fields the Dart side accepts as a destination.
-  /// Kept as a static constant so the extractor never accidentally desyncs
-  /// from `PulseRelay._destinationFields`.
   private static let destinationFields: [String] = [
-    "deep_link", "target", "url", "deeplink", "link"
+    "url", "link", "deep_link", "target", "deeplink"
   ]
 
-  /// Nested-container keys the extractor descends into before giving up.
-  private static let wrapperFields: [String] = ["payload", "data"]
+  private static let wrapperFields: [String] = ["data", "payload"]
 
-  /// UserDefaults key the Dart side reads via SharedPreferences.
-  static let bridgeKey = "flutter.pps_cold_tap"
+  static let bridgeKey = "flutter.cps_wake_url"
 
   override func scene(
     _ scene: UIScene,
@@ -42,11 +36,13 @@ final class SceneDelegate: FlutterSceneDelegate {
     defaults.synchronize()
 
     #if DEBUG
-    NSLog("<plumepark:cold> captured notification destination")
+    NSLog("<cps:cold> captured notification destination")
     #endif
   }
 
-  // MARK: - Extraction
+  override func sceneDidBecomeActive(_ scene: UIScene) {
+    super.sceneDidBecomeActive(scene)
+  }
 
   private static func firstDestination(
     inside payload: [AnyHashable: Any]

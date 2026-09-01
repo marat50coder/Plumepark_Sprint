@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../config/plume_gate_config.dart';
-import '../infra/lane_vault.dart';
-import '../infra/pulse_relay.dart';
+import '../config/sprint_gate.dart';
+import '../infra/route_cask.dart';
+import '../infra/push_hub.dart';
 
 const String _bgHorizontal =
-    'assets/Plumepark_Sprint_additional_assets/Horizontal_Notifications_Screen.webp';
+    'assets/coop_art/permit_wide.webp';
 const String _bgVertical =
-    'assets/Plumepark_Sprint_additional_assets/Vertical_Notifications_Screen.webp';
+    'assets/coop_art/permit_tall.webp';
 
 const Color _primaryFill = Color(0xFF7ED957);
 const Color _primaryDeep = Color(0xFF2E9E4F);
@@ -18,8 +18,8 @@ const Color _outline = Color(0xFF163B21);
 const Color _labelInk = Color(0xFF10321C);
 
 /// Push opt-in promo, shown before the WebView on first entry into gray mode.
-class PermitScreen extends StatefulWidget {
-  const PermitScreen({
+class PushInvite extends StatefulWidget {
+  const PushInvite({
     super.key,
     required this.vault,
     required this.pulse,
@@ -27,16 +27,16 @@ class PermitScreen extends StatefulWidget {
     this.onTokenReady,
   });
 
-  final LaneVault vault;
-  final PulseRelay pulse;
+  final RouteCask vault;
+  final PushHub pulse;
   final WidgetBuilder nextBuilder;
   final Future<void> Function(String token)? onTokenReady;
 
   @override
-  State<PermitScreen> createState() => _PermitScreenState();
+  State<PushInvite> createState() => _PushInviteState();
 }
 
-class _PermitScreenState extends State<PermitScreen> {
+class _PushInviteState extends State<PushInvite> {
   bool _working = false;
 
   @override
@@ -79,7 +79,7 @@ class _PermitScreenState extends State<PermitScreen> {
 
   Future<void> _snooze() {
     final untilSeconds = DateTime.now().millisecondsSinceEpoch ~/ 1000 +
-        PlumeGateConfig.pushSnoozeSeconds;
+        SprintGate.pushSnoozeSeconds;
     return widget.vault.snoozePushInvite(untilSeconds);
   }
 
