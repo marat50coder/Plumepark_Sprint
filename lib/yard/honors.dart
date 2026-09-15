@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'coop_book.dart';
 
-const kShipMark = '1.0.2';
+const kShipMark = '1.0.1';
 
 /// ---------------- Achievements ----------------
 class AchievementDef {

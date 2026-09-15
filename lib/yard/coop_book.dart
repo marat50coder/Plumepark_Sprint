@@ -13,7 +13,6 @@ const String _kHensOpen = '${_ns}hens.open';
 const String _kPlotsOpen = '${_ns}plots.open';
 const String _kTune = '${_ns}tune.';
 const String _kNick = '${_ns}nick';
-const String _kFace = '${_ns}face';
 const String _kSfxOn = '${_ns}sfx';
 const String _kTuneOn = '${_ns}music';
 const String _kBuzz = '${_ns}buzz';
@@ -148,16 +147,6 @@ class CoopBook {
     await _box.setString(_kNick, trimmed);
   }
 
-  String get avatarPath => _box.getString(_kFace) ?? '';
-
-  Future<void> setAvatarPath(String path) async {
-    if (path.isEmpty) {
-      await _box.remove(_kFace);
-      return;
-    }
-    await _box.setString(_kFace, path);
-  }
-
   bool get soundOn => _box.getBool(_kSfxOn) ?? true;
   set soundOn(bool v) => _box.setBool(_kSfxOn, v);
   bool get musicOn => _box.getBool(_kTuneOn) ?? true;
@@ -288,7 +277,6 @@ class CoopBook {
     final music = musicOn;
     final haptics = hapticsOn;
     final nick = nickname;
-    final avatar = avatarPath;
     await _box.clear();
     await _writeInt(_kSeed, 0);
     await _box.setStringList(_kHensOpen, const <String>['0']);
@@ -297,6 +285,5 @@ class CoopBook {
     await _box.setBool(_kTuneOn, music);
     await _box.setBool(_kBuzz, haptics);
     if (nick.isNotEmpty) await _box.setString(_kNick, nick);
-    if (avatar.isNotEmpty) await _box.setString(_kFace, avatar);
   }
 }

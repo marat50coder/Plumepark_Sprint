@@ -1,10 +1,4 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:image_cropper/image_cropper.dart';
-import 'package:image_picker/image_picker.dart';
-import 'package:path_provider/path_provider.dart';
 
 import '../yard/chirps.dart';
 import '../yard/coop_book.dart';
@@ -23,13 +17,6 @@ class NestDesk extends StatefulWidget {
 
 class _NestDeskState extends State<NestDesk> {
   final store = CoopBook.shared;
-  final ImagePicker _picker = ImagePicker();
-
-  // Bumped every time the avatar file changes so FileImage evicts its cache
-  // and picks up the new bitmap even though the path may stay the same.
-  int _avatarRev = 0;
-
-  bool _busyAvatar = false;
 
   @override
   Widget build(BuildContext context) {
@@ -111,15 +98,35 @@ class _NestDeskState extends State<NestDesk> {
   // ────────────────────────────────────────────────────────────────
 
   Widget _profileCard() {
-    final hasAvatar = store.avatarPath.isNotEmpty &&
-        File(store.avatarPath).existsSync();
     final nick = store.nickname.isEmpty ? 'Player' : store.nickname;
 
     return FrostCard(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       child: Row(
         children: [
-          _avatarCircle(hasAvatar: hasAvatar),
+          Container(
+            width: 76,
+            height: 76,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFFFFE38A), YardTint.goldDeep],
+              ),
+              boxShadow: const [
+                BoxShadow(
+                    color: YardTint.shadow,
+                    blurRadius: 12,
+                    offset: Offset(0, 6)),
+              ],
+              border:
+                  Border.all(color: Colors.white.withValues(alpha: 0.85), width: 2.5),
+            ),
+            child: const Center(
+              child: Icon(Icons.person_rounded, size: 40, color: Colors.white),
+            ),
+          ),
           const SizedBox(width: 14),
           Expanded(
             child: Column(
@@ -151,93 +158,12 @@ class _NestDeskState extends State<NestDesk> {
                   ),
                 ),
                 const SizedBox(height: 6),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    _chipButton(
-                      icon: Icons.edit_rounded,
-                      label: 'Edit name',
-                      onTap: _editNickname,
-                    ),
-                    _chipButton(
-                      icon: Icons.photo_camera_rounded,
-                      label: hasAvatar ? 'Change photo' : 'Add photo',
-                      onTap: _pickAvatarSource,
-                    ),
-                  ],
+                _chipButton(
+                  icon: Icons.edit_rounded,
+                  label: 'Edit name',
+                  onTap: _editNickname,
                 ),
               ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _avatarCircle({required bool hasAvatar}) {
-    return GestureDetector(
-      onTap: _busyAvatar ? null : _pickAvatarSource,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Container(
-            width: 76,
-            height: 76,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(0xFFFFE38A), YardTint.goldDeep],
-              ),
-              boxShadow: const [
-                BoxShadow(
-                    color: YardTint.shadow,
-                    blurRadius: 12,
-                    offset: Offset(0, 6)),
-              ],
-              border:
-                  Border.all(color: Colors.white.withValues(alpha: 0.85), width: 2.5),
-            ),
-            child: ClipOval(
-              child: hasAvatar
-                  ? Image(
-                      key: ValueKey('avatar-$_avatarRev'),
-                      image: FileImage(File(store.avatarPath)),
-                      fit: BoxFit.cover,
-                      width: 76,
-                      height: 76,
-                      gaplessPlayback: true,
-                    )
-                  : const Center(
-                      child: Icon(Icons.person_rounded,
-                          size: 40, color: Colors.white),
-                    ),
-            ),
-          ),
-          Positioned(
-            bottom: 0,
-            right: 0,
-            child: Container(
-              width: 26,
-              height: 26,
-              decoration: BoxDecoration(
-                color: YardTint.green,
-                shape: BoxShape.circle,
-                border:
-                    Border.all(color: Colors.white.withValues(alpha: 0.9), width: 2),
-              ),
-              child: _busyAvatar
-                  ? const Padding(
-                      padding: EdgeInsets.all(5),
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        valueColor: AlwaysStoppedAnimation(Colors.white),
-                      ),
-                    )
-                  : const Icon(Icons.photo_camera_rounded,
-                      size: 14, color: Colors.white),
             ),
           ),
         ],
@@ -281,116 +207,6 @@ class _NestDeskState extends State<NestDesk> {
         ),
       ),
     );
-  }
-
-  // ────────────────────────────────────────────────────────────────
-  // Avatar flow.
-  // ────────────────────────────────────────────────────────────────
-
-  Future<void> _pickAvatarSource() async {
-    if (_busyAvatar) return;
-    final hasAvatar = store.avatarPath.isNotEmpty &&
-        File(store.avatarPath).existsSync();
-
-    final choice = await showModalBottomSheet<_AvatarAction>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => _AvatarSheet(canRemove: hasAvatar),
-    );
-    if (choice == null) return;
-
-    switch (choice) {
-      case _AvatarAction.camera:
-        await _pickAndSave(ImageSource.camera);
-      case _AvatarAction.gallery:
-        await _pickAndSave(ImageSource.gallery);
-      case _AvatarAction.remove:
-        await _removeAvatar();
-    }
-  }
-
-  Future<void> _pickAndSave(ImageSource source) async {
-    setState(() => _busyAvatar = true);
-    try {
-      final picked = await _picker.pickImage(
-        source: source,
-        maxWidth: 1600,
-        maxHeight: 1600,
-        imageQuality: 90,
-      );
-      if (picked == null) return;
-
-      final cropped = await ImageCropper().cropImage(
-        sourcePath: picked.path,
-        compressFormat: ImageCompressFormat.jpg,
-        compressQuality: 88,
-        uiSettings: [
-          AndroidUiSettings(
-            toolbarTitle: 'Crop your photo',
-            toolbarColor: const Color(0xFFF5A623),
-            toolbarWidgetColor: Colors.white,
-            initAspectRatio: CropAspectRatioPreset.square,
-            aspectRatioPresets: [CropAspectRatioPreset.square],
-            lockAspectRatio: true,
-            hideBottomControls: true,
-          ),
-          IOSUiSettings(
-            title: 'Crop your photo',
-            aspectRatioPresets: [CropAspectRatioPreset.square],
-            aspectRatioLockEnabled: true,
-            resetAspectRatioEnabled: false,
-            rotateButtonsHidden: false,
-          ),
-        ],
-      );
-      if (cropped == null) return;
-
-      final savedPath = await _persistToProfileDir(File(cropped.path));
-      await store.setAvatarPath(savedPath);
-      if (!mounted) return;
-      setState(() => _avatarRev++);
-    } on PlatformException catch (e) {
-      _snack('Could not open ${source == ImageSource.camera ? 'camera' : 'gallery'}: ${e.message ?? e.code}');
-    } catch (e) {
-      _snack('Something went wrong while updating the avatar.');
-    } finally {
-      if (mounted) setState(() => _busyAvatar = false);
-    }
-  }
-
-  Future<void> _removeAvatar() async {
-    final path = store.avatarPath;
-    await store.setAvatarPath('');
-    if (path.isNotEmpty) {
-      final f = File(path);
-      if (await f.exists()) {
-        try { await f.delete(); } catch (_) {}
-      }
-    }
-    if (!mounted) return;
-    setState(() => _avatarRev++);
-  }
-
-  /// Copies the cropped image into `<docs>/profile/avatar_<epoch>.jpg` so it
-  /// survives when the temp file from image_picker is cleaned up. A fresh
-  /// filename per save also side-steps any lingering platform image cache.
-  Future<String> _persistToProfileDir(File source) async {
-    final docs = await getApplicationDocumentsDirectory();
-    final dir = Directory('${docs.path}/profile');
-    if (!await dir.exists()) await dir.create(recursive: true);
-    final ts = DateTime.now().millisecondsSinceEpoch;
-    final dest = File('${dir.path}/avatar_$ts.jpg');
-    await source.copy(dest.path);
-    // Clean up older avatar files so profile/ doesn't accumulate junk.
-    try {
-      final entries = dir.listSync();
-      for (final e in entries) {
-        if (e is File && e.path != dest.path) {
-          try { await e.delete(); } catch (_) {}
-        }
-      }
-    } catch (_) {}
-    return dest.path;
   }
 
   // ────────────────────────────────────────────────────────────────
@@ -452,18 +268,6 @@ class _NestDeskState extends State<NestDesk> {
     if (result == null) return;
     await store.setNickname(result);
     if (mounted) setState(() {});
-  }
-
-  void _snack(String msg) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(msg,
-            style: const TextStyle(
-                fontFamily: 'Baloo2', fontWeight: FontWeight.w600)),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
   }
 
   // ────────────────────────────────────────────────────────────────
@@ -555,93 +359,6 @@ class _NestDeskState extends State<NestDesk> {
                       color: YardTint.ink)),
             ),
             const Icon(Icons.chevron_right_rounded, color: YardTint.inkSoft),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────────
-// Avatar source picker (bottom sheet).
-// ─────────────────────────────────────────────────────────────────
-
-enum _AvatarAction { camera, gallery, remove }
-
-class _AvatarSheet extends StatelessWidget {
-  final bool canRemove;
-  const _AvatarSheet({required this.canRemove});
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
-        child: FrostCard(
-          padding: const EdgeInsets.all(10),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 42,
-                height: 4,
-                margin: const EdgeInsets.only(bottom: 12),
-                decoration: BoxDecoration(
-                  color: YardTint.inkSoft.withValues(alpha: 0.35),
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              Text('Profile photo',
-                  style: YardType.heading.copyWith(fontSize: 18)),
-              const SizedBox(height: 10),
-              _row(context, Icons.photo_camera_rounded, 'Take a photo',
-                  _AvatarAction.camera),
-              _row(context, Icons.photo_library_rounded, 'Choose from gallery',
-                  _AvatarAction.gallery),
-              if (canRemove)
-                _row(context, Icons.delete_outline_rounded, 'Remove current',
-                    _AvatarAction.remove,
-                    color: YardTint.danger),
-              const SizedBox(height: 6),
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Cancel',
-                    style: TextStyle(
-                        fontFamily: 'Baloo2',
-                        fontWeight: FontWeight.w700,
-                        color: YardTint.inkSoft)),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _row(BuildContext context, IconData icon, String label,
-      _AvatarAction action,
-      {Color color = YardTint.ink}) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(14),
-      onTap: () => Navigator.pop(context, action),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
-        child: Row(
-          children: [
-            Icon(icon, color: color),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Text(label,
-                  style: TextStyle(
-                    fontFamily: 'Baloo2',
-                    fontWeight: FontWeight.w700,
-                    fontSize: 16,
-                    color: color,
-                  )),
-            ),
-            const Icon(Icons.chevron_right_rounded,
-                color: YardTint.inkSoft),
           ],
         ),
       ),

@@ -74,9 +74,5 @@
 	<true/>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
-	<key>NSCameraUsageDescription</key>
-	<string>The camera is used when you take a photo for your in-game profile.</string>
-	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Photo library access is used when you choose a picture for your in-game profile.</string>
 </dict>
 </plist>
